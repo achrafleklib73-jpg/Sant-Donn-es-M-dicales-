@@ -1,0 +1,823 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage{iftex}
+\ifXeTeX
+  \usepackage{fontspec}          % Tectonic / XeLaTeX
+\else
+  \usepackage[utf8]{inputenc}    % pdfLaTeX (Overleaf par défaut)
+  \usepackage[T1]{fontenc}
+  \usepackage{lmodern}
+\fi
+\usepackage[french]{babel}
+\usepackage[margin=2.3cm]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{amsmath,amssymb}
+\usepackage{xcolor}
+\usepackage{float}
+\usepackage[font=small,labelfont=bf]{caption}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit,shapes.geometric}
+\usepackage[hidelinks]{hyperref}
+
+\definecolor{mcnavy}{HTML}{0F2E3D}
+\definecolor{mcteal}{HTML}{0E7C86}
+\definecolor{mccoral}{HTML}{E0574A}
+\definecolor{mcviolet}{HTML}{5B4BB7}
+\definecolor{mcgray}{HTML}{666666}
+\definecolor{mclight}{HTML}{EAF4F5}
+
+\setlist{itemsep=2pt,topsep=4pt}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{mcgray} MedChain -- Consensus Médical Contextuel}
+\fancyhead[R]{\small\color{mcgray} Rapport d'avancement}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0.3pt}
+
+\floatname{algorithm}{Algorithme}
+\renewcommand{\algorithmicrequire}{\textbf{Entrée :}}
+\renewcommand{\algorithmicensure}{\textbf{Sortie :}}
+
+\newcommand{\mode}[1]{\textsc{#1}}
+
+\begin{document}
+
+% ------------------------------------------------------------------ page de garde
+\begin{titlepage}
+  \centering
+  {\large Projet de fin de module -- Blockchain et sécurité\par}
+  \vspace{0.4cm}
+  {\color{mcgray} Projet 2 : Santé et données médicales\par}
+  \vspace{2.2cm}
+  {\color{mcnavy}\Huge\bfseries MedChain\par}
+  \vspace{0.5cm}
+  {\LARGE Infrastructure blockchain à \emph{Consensus Médical Contextuel}\\[2pt]
+   pour le partage sécurisé et le contrôle fin\\[2pt] des données de santé\par}
+  \vspace{2cm}
+  {\large Membre 1 \quad·\quad Membre 2 \quad·\quad Membre 3 \quad·\quad Membre 4\par}
+  \vspace{0.3cm}
+  {\color{mcgray} Responsable d'architecture : Membre 1 \quad·\quad Responsable d'expérimentation : Membre 4\par}
+  \vfill
+  {\large Rapport d'avancement -- version du 25 décembre 2026\par}
+  \vspace{0.2cm}
+  {\color{mcgray} Travaux couverts : 4 -- 24 décembre 2026 \quad·\quad Rendu final : 8 janvier 2027\par}
+\end{titlepage}
+
+% ------------------------------------------------------------------ résumé
+\begin{abstract}
+Le partage des données de santé entre établissements, laboratoires, praticiens et patients doit
+concilier des exigences contradictoires : rapidité en situation d'urgence vitale, confidentialité
+renforcée pour les données génétiques, contrôle effectif du patient et auditabilité complète.
+Les blockchains médicales existantes appliquent une politique de validation unique, quel que soit
+le contexte clinique. Nous proposons \textbf{MedChain}, une blockchain permissionnée légère et
+modulaire dotée d'un \textbf{Consensus Médical Contextuel} (CMC). Le CMC détecte pour chaque
+transaction son contexte (urgence déclarée, type de donnée, nombre d'acteurs, opération), en déduit
+un score de risque et choisit l'une de trois politiques : \mode{Urgence} (comité restreint aux
+établissements les plus fiables, une phase), \mode{Standard} (preuve d'autorité pondérée par la
+réputation) et \mode{Strict} (BFT léger en deux phases, 2/3 du poids et $2f+1$ votes). Un système de
+réputation multi-critères, fondé sur des fautes \emph{prouvées} par des votes signés, met en
+quarantaine les établissements malveillants. Le patient contrôle ses données par des consentements
+granulaires et révocables, matérialisés par des jetons ERC-20, ses dossiers étant des jetons ERC-721
+non transférables ; un mécanisme de \emph{break-glass} garantit l'accès d'urgence avec audit renforcé
+a posteriori. Nos premières expériences (10 validateurs, temps simulé) montrent que la réputation
+maintient 100\,\% de blocs finalisés avec 33\,\% de validateurs byzantins (contre 63,5\,\% sans elle),
+détecte un nœud malveillant en 0 à 1 tour, et que le mode adaptatif réduit la latence des urgences de
+15 à 19\,\% et le coût de communication de 36 à 51\,\% par rapport à une validation BFT systématique.
+\end{abstract}
+
+\noindent\textbf{Mots-clés :} blockchain permissionnée, consensus adaptatif, réputation, données de
+santé, consentement dynamique, break-glass, ERC-721, ERC-20.
+
+\tableofcontents
+\newpage
+
+% =================================================================== 1
+\section{Introduction}
+
+\subsection{Contexte}
+Les données de santé sont produites par une multitude d'acteurs hétérogènes : centres hospitaliers,
+cliniques, laboratoires d'analyses et de génétique, médecins libéraux et, de plus en plus, les patients
+eux-mêmes. Leur partage reste aujourd'hui fragmenté, lent et risqué : chaque établissement possède son
+propre système d'information, les échanges passent par des canaux ad hoc et le patient ne sait ni qui a
+consulté son dossier, ni dans quel but. Ces données relèvent pourtant des catégories les plus
+protégées par les réglementations (RGPD en Europe, loi 09-08 au Maroc sous le contrôle de la CNDP), qui
+imposent consentement, limitation de finalité, minimisation et traçabilité.
+
+\subsection{Problématique}
+Une infrastructure de partage médical doit satisfaire simultanément :
+\begin{itemize}
+  \item \textbf{l'urgence} : un urgentiste face à un patient inconscient doit accéder à son dossier en
+        quelques centaines de millisecondes, sans attendre un consentement impossible à obtenir ;
+  \item \textbf{la sensibilité} : une donnée génétique, définitive et partagée avec la famille du
+        patient, exige un niveau de validation et de contrôle bien supérieur à une donnée administrative ;
+  \item \textbf{le contrôle du patient} : consentement granulaire (destinataire, finalité, durée),
+        révocable à tout moment, et journal d'accès consultable ;
+  \item \textbf{la confiance entre établissements} : aucun hôpital ne doit pouvoir falsifier
+        l'historique ni s'approprier les données d'un autre.
+\end{itemize}
+Une blockchain répond naturellement au dernier point, mais les solutions existantes appliquent une
+\emph{politique de validation unique}. Un consensus BFT systématique est sûr mais coûteux et lent pour
+les urgences ; un consensus léger systématique est rapide mais insuffisant pour les données génétiques.
+\textbf{Comment adapter dynamiquement la validation au contexte clinique, sans sacrifier la sûreté,
+tout en donnant au patient un contrôle effectif sur ses données ?}
+
+\subsection{Contributions}
+\begin{enumerate}
+  \item Un \textbf{Consensus Médical Contextuel} (CMC) : détection de contexte par transaction, trois
+        politiques de validation différenciées et un ordonnanceur qui garantit que les urgences ne font
+        jamais la queue tout en amortissant le coût du BFT (section~\ref{sec:cmc}).
+  \item Un \textbf{système de réputation fondé sur des preuves} : les votes étant signés, tout vote
+        contraire à la validité objective d'un bloc est une faute démontrable ; les incidents métier
+        (accès non autorisés, break-glass abusifs) pèsent aussi sur la réputation des établissements
+        (section~\ref{sec:rep}).
+  \item Un \textbf{modèle de consentement dynamique} et un \textbf{break-glass audité}, implémentés
+        à la fois dans la machine à états de la chaîne et dans des smart contracts ERC-721/ERC-20
+        (sections~\ref{sec:data} et~\ref{sec:sc}).
+  \item Une \textbf{évaluation expérimentale reproductible} : charge progressive, nœuds byzantins et
+        en panne (10/20/33\,\%), comparaison adaptatif / modes fixes, transitions et variation du nombre
+        de validateurs (sections~\ref{sec:method} et~\ref{sec:results}).
+\end{enumerate}
+
+% =================================================================== 2
+\section{État de l'art}
+
+\paragraph{Blockchains pour la santé.}
+MedRec~\cite{medrec} est l'une des premières propositions : des contrats Ethereum référencent les
+dossiers stockés chez les fournisseurs et gèrent les permissions d'accès. MeDShare~\cite{medshare}
+s'intéresse au partage entre fournisseurs cloud, avec traçabilité de la provenance et détection des
+comportements malveillants par smart contracts. FHIRChain~\cite{fhirchain} combine la norme HL7
+FHIR~\cite{fhir} et la blockchain pour un partage de données cliniques à grande échelle, en ne plaçant
+sur la chaîne que des références et des métadonnées. Ancile~\cite{ancile} utilise des contrats Ethereum
+pour le contrôle d'accès et l'interopérabilité des dossiers électroniques, avec rechiffrement par
+mandataire. Ces travaux établissent le principe du \emph{stockage hybride} (empreinte et
+référence on-chain, données chiffrées off-chain) que nous reprenons. En revanche, leur consensus est
+celui de la plateforme sous-jacente, identique pour toutes les transactions.
+
+\paragraph{Consensus permissionnés.}
+Le problème des généraux byzantins~\cite{lamport} impose $n \ge 3f+1$ participants pour tolérer
+$f$ fautes arbitraires. PBFT~\cite{pbft} atteint cette borne avec trois phases et une complexité de
+messages en $O(n^2)$ ; Tendermint~\cite{tendermint} et HotStuff~\cite{hotstuff} en sont des
+descendants modernes, HotStuff réduisant la complexité à $O(n)$ par vote. La preuve d'autorité (PoA)
+remplace le vote byzantin par un ensemble restreint de validateurs identifiés : elle est bien plus
+rapide mais offre des garanties plus faibles en cas de partition ou de collusion~\cite{poa}. Notre
+approche ne choisit pas entre les deux : elle les \emph{compose} selon le contexte de la transaction.
+
+\paragraph{Réputation.}
+RepuCoin~\cite{repucoin} lie le pouvoir de vote à une réputation accumulée dans le temps pour résister
+aux attaques par puissance de calcul louée. Les systèmes de réputation sont toutefois exposés aux
+attaques Sybil~\cite{sybil} et de type \emph{bad-mouthing}. Dans un réseau médical permissionné, les
+identités sont certifiées, ce qui limite les Sybil ; nous fondons de plus la réputation sur des fautes
+\emph{prouvables} (votes signés), ce qui empêche un nœud d'en accuser faussement un autre.
+
+\paragraph{Accès d'urgence.}
+Le principe du \emph{break-glass}~\cite{breakglass} autorise un praticien à contourner le contrôle
+d'accès en situation d'urgence, à condition que l'action soit justifiée, tracée et revue a posteriori.
+Nous l'intégrons au consensus lui-même : une urgence déclarée change la politique de validation de la
+transaction.
+
+\paragraph{Positionnement.}
+À notre connaissance, aucune des solutions citées ne fait varier la politique de consensus selon le
+contexte clinique de chaque transaction, ni ne relie la réputation des établissements validateurs à
+leur conformité métier (consentements, break-glass). C'est le cœur de notre contribution.
+
+% =================================================================== 3
+\section{Modèle du système et modèle de menace}
+\label{sec:model}
+
+\paragraph{Acteurs.}
+\begin{itemize}
+  \item Les \textbf{établissements} (CHU, cliniques, laboratoires) opèrent chacun un nœud validateur.
+  \item Les \textbf{praticiens} et \textbf{chercheurs} sont inscrits par leur établissement.
+  \item Les \textbf{patients} s'inscrivent eux-mêmes sous pseudonyme.
+  \item Une \textbf{autorité d'audit} (DPO) revoit les accès d'urgence.
+\end{itemize}
+
+\paragraph{Hypothèses.}
+Les validateurs sont identifiés et certifiés (réseau permissionné). Sur un comité de $n$ validateurs,
+au plus $f = \lfloor (n-1)/3 \rfloor$ sont byzantins. Les primitives cryptographiques (Ed25519~\cite{ed25519},
+AES-256-GCM, X25519, SHA-256) sont supposées sûres.
+
+\paragraph{Capacités de l'attaquant.}
+Un établissement compromis peut :
+\begin{itemize}
+  \item proposer des blocs falsifiés (contenu de transaction modifié, usurpation d'identité, rejeu) ;
+  \item voter à l'inverse de la validité d'un bloc ;
+  \item cesser de répondre ;
+  \item laisser ses praticiens tenter des accès non autorisés ou abuser du break-glass.
+\end{itemize}
+Un attaquant extérieur peut altérer le stockage off-chain.
+
+\paragraph{Objectifs de sécurité.}
+\begin{enumerate}[label=(O\arabic*)]
+  \item \emph{Sûreté} : aucun bloc invalide n'est finalisé.
+  \item \emph{Intégrité} : toute modification de l'historique ou d'un fichier off-chain est détectée.
+  \item \emph{Confidentialité} : seuls les destinataires autorisés par un consentement valide (ou un
+        break-glass) peuvent déchiffrer une donnée.
+  \item \emph{Traçabilité} : tout accès, accordé ou refusé, est journalisé de façon immuable.
+  \item \emph{Disponibilité de l'urgence} : la latence d'un accès d'urgence reste bornée, même sous charge.
+\end{enumerate}
+
+% =================================================================== 4
+\section{Architecture}
+\label{sec:archi}
+
+MedChain est organisée en cinq couches strictement séparées, chacune implémentée dans un module
+Python distinct (figure~\ref{fig:archi}). Le réseau est actuellement simulé ; son interface étant
+isolée, il pourra être remplacé par un transport réel sans modifier le consensus.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  layer/.style={draw=mcnavy, rounded corners=3pt, fill=mclight, minimum width=15.2cm, minimum height=1.25cm},
+  box/.style={draw=mcteal, rounded corners=2pt, fill=white, font=\footnotesize, align=center, minimum height=0.8cm, inner xsep=6pt, inner ysep=3pt},
+  lab/.style={font=\footnotesize\bfseries, color=mcnavy, anchor=west},
+  >={Stealth[length=2mm]}]
+  \node[layer] (L5) at (0,6.0) {};
+  \node[layer] (L4) at (0,4.5) {};
+  \node[layer] (L3) at (0,3.0) {};
+  \node[layer] (L2) at (0,1.5) {};
+  \node[layer] (L1) at (0,0.0) {};
+  \node[lab] at (-7.5,6.0) {Application};
+  \node[lab] at (-7.5,4.5) {Exécution};
+  \node[lab] at (-7.5,3.0) {Consensus};
+  \node[lab] at (-7.5,1.5) {Réseau};
+  \node[lab] at (-7.5,0.0) {Stockage};
+  \node[box, minimum width=3.1cm] at (-3.0,6.0) {Passerelle FHIR\\ \texttt{fhir.py}};
+  \node[box, minimum width=3.1cm] at (0.6,6.0) {Portefeuille patient\\ (clés)};
+  \node[box, minimum width=3.1cm] at (4.5,6.0) {Identités, pseudonymes\\ \texttt{identity.py}};
+  \node[box, minimum width=4.6cm] at (-1.8,4.5) {Machine à états : consentements,\\ break-glass, journal -- \texttt{execution.py}};
+  \node[box, minimum width=4.4cm] at (3.5,4.5) {Smart contracts Solidity\\ ERC-721 · ERC-20 · audit};
+  \node[box, minimum width=2.5cm] at (-3.4,3.0) {Contexte\\ \texttt{context.py}};
+  \node[box, minimum width=2.5cm] at (-0.6,3.0) {Ordonnanceur\\ \texttt{simulation.py}};
+  \node[box, minimum width=2.5cm] at (2.2,3.0) {Moteur CMC\\ \texttt{consensus/}};
+  \node[box, minimum width=2.3cm] at (5.0,3.0) {Réputation\\ \texttt{reputation.py}};
+  \node[box, minimum width=4.2cm] at (-1.6,1.5) {P2P simulé : latences, messages\\ \texttt{network.py}};
+  \node[box, minimum width=4.0cm] at (3.2,1.5) {Nœuds validateurs\\ \texttt{node.py}};
+  \node[box, minimum width=4.2cm] at (-1.6,0.0) {Chaîne + Merkle\\ \texttt{core/}};
+  \node[box, minimum width=4.0cm] at (3.2,0.0) {Off-chain chiffré (CID)\\ \texttt{storage.py}};
+\end{tikzpicture}
+\caption{Architecture en couches de MedChain (diagramme de composants).}
+\label{fig:archi}
+\end{figure}
+
+\begin{description}
+  \item[Stockage.] Transactions signées Ed25519, blocs chaînés par hachage SHA-256 et racine de Merkle.
+    Seules les empreintes et un identifiant de contenu (CID) sont stockés on-chain ; les données
+    cliniques, chiffrées côté client, résident dans un stockage off-chain adressé par contenu, qui
+    vérifie l'intégrité à chaque lecture.
+  \item[Réseau.] Réseau P2P simulé en mémoire : chaque message subit une latence aléatoire (base
+    20\,ms, gigue 15\,ms) tirée d'un générateur à graine fixe ; messages et octets sont comptés pour
+    estimer le coût de chaque mode.
+  \item[Consensus.] Détection de contexte, ordonnanceur, moteur CMC et réputation
+    (sections~\ref{sec:cmc} et~\ref{sec:rep}).
+  \item[Exécution.] Machine à états déterministe appliquée aux blocs finalisés : identités, dossiers,
+    consentements, break-glass, journal d'audit. Comme sur Ethereum, une transaction valide sur le plan
+    cryptographique mais refusée par les règles métier est incluse avec un reçu d'échec.
+  \item[Application.] Passerelle FHIR simulée, portefeuille patient (seul détenteur des clés de
+    données), gestion des identités pseudonymes.
+\end{description}
+
+% =================================================================== 5
+\section{Le Consensus Médical Contextuel}
+\label{sec:cmc}
+
+\subsection{Détection du contexte}
+Pour chaque transaction $t$, le module de contexte calcule :
+\begin{itemize}
+  \item un indicateur d'urgence $e(t) \in \{0,1\}$ (break-glass ou drapeau d'urgence) ;
+  \item le type de donnée $d(t)$, déduit du dossier concerné, avec une sensibilité
+        $s(d) \in \{1,2,3\}$ : administrative ou recherche anonymisée $=1$, clinique ou imagerie $=2$,
+        génétique $=3$ ;
+  \item le nombre d'acteurs impliqués $a(t)$ ;
+  \item un poids d'opération $o(t) \in [0,1]$, par exemple $0{,}2$ pour une inscription et $0{,}8$
+        pour un consentement.
+\end{itemize}
+Le score de risque est :
+\begin{equation}
+  \rho(t) = 0{,}6\,\frac{s(d)-1}{2} \;+\; 0{,}2\,\min\!\Big(1,\frac{a(t)-1}{4}\Big) \;+\; 0{,}2\,o(t)
+\end{equation}
+et le mode est choisi par trois règles formalisées :
+\begin{equation}
+  M(t) = \left\{\begin{array}{@{}l@{\quad}l@{\qquad}l@{}}
+    \mode{Urgence}  & \text{si } e(t)=1 & \text{(R1)}\\
+    \mode{Strict}   & \text{sinon, si } d(t)=\text{génétique ou } \rho(t)\ge 0{,}70 & \text{(R2)}\\
+    \mode{Standard} & \text{sinon} & \text{(R3)}
+  \end{array}\right.
+\end{equation}
+
+\subsection{Politiques de validation}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\linewidth}{@{}lXccccc@{}}
+\toprule
+Mode & Comité & Rép. min. & Quorum (poids) & Votes & Phases & Attente max. \\
+\midrule
+\mode{Urgence}  & 4 nœuds les plus fiables & 0,6 & $> 1/2$  & --       & 1 & 100 ms \\
+\mode{Standard} & tous les éligibles        & 0,3 & $> 1/2$  & --       & 1 & 200 ms \\
+\mode{Strict}   & tous les éligibles        & 0,5 & $\ge 2/3$ & $\ge 2f+1$ & 2 & 400 ms \\
+\bottomrule
+\end{tabularx}
+\caption{Politiques de validation du CMC. Un nœud en quarantaine ou sous la réputation minimale est
+exclu du comité ; si le comité est trop petit, il est complété par tous les nœuds non mis en quarantaine.}
+\label{tab:policies}
+\end{table}
+
+Soit $C$ le comité, $w_i$ la réputation du validateur $i$ et $A \subseteq C$ l'ensemble des
+validateurs ayant approuvé le bloc par un vote signé. Le bloc est finalisé si :
+\begin{equation}
+  \frac{\sum_{i\in A} w_i}{\sum_{i\in C} w_i} \;\bowtie\; q_M
+  \qquad\text{et, pour \mode{Strict}, }\quad |A| \ge 2f+1,\;\; f=\Big\lfloor\frac{|C|-1}{3}\Big\rfloor
+\end{equation}
+où $q_M$ est le quorum du mode et $\bowtie$ vaut $>$ pour \mode{Urgence} et \mode{Standard}, $\ge$
+pour \mode{Strict}.
+
+Le proposeur est tiré au sort avec une probabilité proportionnelle à la réputation, à partir d'une
+graine déterministe $\sigma = H(h_{\text{tête}} \,\|\, r)$, où $r$ est le numéro de tour, vérifiable
+par tous :
+\begin{equation}
+  \Pr[\text{proposeur} = i] = \frac{w_i}{\sum_{j\in C} w_j}.
+\end{equation}
+
+\begin{algorithm}[H]
+\caption{Un tour du Consensus Médical Contextuel}
+\label{alg:round}
+\begin{algorithmic}[1]
+\Require mode $M$, transactions $T$, chaîne $\mathcal{C}$, état $S$, réputations $w$
+\State $P \gets$ politique$(M)$ ; $C \gets$ comité$(P, w)$ ; $p \gets$ tirage pondéré$(C, w, \sigma)$
+\State $B \gets p.\textsc{Proposer}(T)$ ; diffuser $B$ \Comment{1 message par membre}
+\State $v \gets \textsc{Valide}(B)$ \Comment{chaînage, Merkle, signatures, rejeu, usurpation}
+\ForAll{$i \in C$}
+  \State $i$ signe $\langle H(B), \text{approuve}_i \rangle$ \Comment{honnête : approuve$_i = v$}
+\EndFor
+\If{$P$ est en 2 phases} \State échanges tous-à-tous \emph{prepare} puis \emph{commit} \Comment{$O(n^2)$}
+\Else \State votes envoyés au proposeur \Comment{$O(n)$} \EndIf
+\If{quorum atteint (éq.~3)}
+  \State ajouter $B$ à $\mathcal{C}$ ; exécuter $T$ sur $S$ et produire les reçus
+\Else \State remettre $T$ en tête de file \EndIf
+\ForAll{$i \in C$}
+  \If{$i$ n'a pas voté} \State \textsc{Absence}$(i)$
+  \ElsIf{approuve$_i \ne v$} \State \textsc{Faute}$(i)$ \Comment{vote signé = preuve}
+  \Else \State \textsc{Bon}$(i)$ \EndIf
+\EndFor
+\If{$\neg v$} \State \textsc{FauteProuvée}$(p)$ \Comment{quarantaine immédiate} \EndIf
+\State appliquer les événements de réputation issus de l'exécution (accès refusés, break-glass abusifs)
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{Ordonnanceur contextuel}
+Les transactions sont placées dans trois files selon leur mode. À chaque tour, l'ordonnanceur choisit
+un seul bloc :
+\begin{enumerate}
+  \item \textbf{Les urgences ne font jamais la queue.} Si le réseau est calme, elles partent dans un
+        bloc \mode{Urgence} dédié. Sous charge, elles sont placées \emph{en tête} du bloc suivant
+        (\mode{Standard} ou \mode{Strict}, aux garanties au moins équivalentes), pour éviter de
+        multiplier les petits tours.
+  \item \textbf{Les transactions sensibles sont regroupées en lots.} Un bloc \mode{Strict} part dès que
+        25 transactions sensibles attendent ou que la plus ancienne a attendu 150\,ms. Le lot est
+        complété par des transactions \mode{Standard}, qui bénéficient alors d'une garantie supérieure.
+        Ce regroupement amortit le coût $O(n^2)$ des deux phases BFT.
+  \item Sinon, un bloc \mode{Standard} est produit.
+\end{enumerate}
+
+\subsection{Propriétés}
+\paragraph{Sûreté en mode \mode{Strict}.}
+Les validateurs honnêtes n'approuvent que des blocs objectivement valides. Pour qu'un bloc invalide
+atteigne $2f+1$ approbations, il faudrait au moins $f+1$ validateurs byzantins dans le comité, ce qui
+contredit l'hypothèse. La condition de poids ($\ge 2/3$) est une exigence supplémentaire, non une
+relaxation.
+
+\paragraph{Sûreté en modes \mode{Standard} et \mode{Urgence}.}
+Ces modes reposent sur une majorité du \emph{poids de réputation}. Leur sûreté suppose que les
+validateurs honnêtes détiennent plus de la moitié du poids du comité. Le système de réputation renforce
+cette hypothèse dans le temps : chaque faute prouvée réduit fortement le poids du fautif. Le comité
+\mode{Urgence} est restreint aux quatre nœuds les plus fiables, et chaque break-glass est revu a
+posteriori.
+
+\paragraph{Vivacité.}
+Un bloc non finalisé, faute de quorum, est remis en file et reproposé au tour suivant par un autre
+proposeur tiré au sort. Un proposeur byzantin est mis en quarantaine dès son premier bloc falsifié et
+ne peut donc pas bloquer le réseau durablement.
+
+% =================================================================== 6
+\section{Réputation des établissements}
+\label{sec:rep}
+
+Chaque validateur $i$ possède quatre critères : conformité $c_i$, certification $k_i$,
+participation $p_i$ et incidents $\iota_i$. Son score est :
+\begin{equation}
+  w_i = \big(0{,}50\,c_i + 0{,}25\,k_i + 0{,}25\,p_i\big)\times\big(1-\min(1,\iota_i)\big)
+\end{equation}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\linewidth}{@{}Xl@{}}
+\toprule
+Événement & Effet \\
+\midrule
+Vote conforme à la validité objective du bloc & $c_i \gets 0{,}95\,c_i + 0{,}05$ ; idem pour $p_i$ \\
+Absence de vote & $p_i \gets 0{,}8\,p_i$ \\
+Vote signé contraire à la validité objective & $c_i \gets 0{,}6\,c_i$ ; $\iota_i \mathrel{+}= 0{,}25$ \\
+Bloc falsifié proposé (faute prouvée) & $\iota_i \mathrel{+}= 1$ $\Rightarrow$ $w_i = 0$ \\
+Tentative d'accès non autorisée d'un praticien de l'établissement & $\iota_i \mathrel{+}= 0{,}05$ \\
+Break-glass jugé abusif à l'audit & $\iota_i \mathrel{+}= 0{,}30$ \\
+Certification expirée & $k_i \gets 0$ \\
+À chaque tour & $\iota_i \gets 0{,}97\,\iota_i$ \\
+\bottomrule
+\end{tabularx}
+\caption{Mise à jour de la réputation. La confiance se gagne lentement et se perd vite.}
+\end{table}
+
+\paragraph{Quarantaine.}
+Si $w_i < 0{,}35$, le nœud est exclu des comités pendant 30 tours. À sa sortie, sa conformité est
+plafonnée à 0,5 : il retrouve les modes \mode{Standard} mais reste exclu du mode \mode{Strict}
+(réputation minimale 0,5) tant qu'il n'a pas regagné la confiance du réseau. Un nouveau validateur
+commence avec une conformité de 0,6.
+
+\paragraph{Résistance aux attaques de réputation.}
+Les pénalités de consensus ne reposent que sur des \emph{preuves} : un vote signé contraire à la
+validité objective du bloc, ou un bloc dont une signature est invalide. Un nœud ne peut donc pas faire
+baisser la réputation d'un autre par simple dénonciation (\emph{bad-mouthing}). Les identités
+certifiées du réseau permissionné limitent les attaques Sybil, et la confiance initiale réduite des
+nouveaux venus limite l'impact d'identités fraîchement créées.
+
+% =================================================================== 7
+\section{Données, vie privée et consentement}
+\label{sec:data}
+
+\paragraph{Chiffrement côté client et déchiffrement conditionnel.}
+La passerelle FHIR chiffre chaque ressource avec une clé fraîche (AES-256-GCM, identifiant du dossier
+en données associées). Elle dépose le chiffré dans le stockage off-chain et scelle la clé pour le seul
+patient (échange X25519, dérivation HKDF, AES-GCM). La chaîne ne reçoit que le CID et l'empreinte. Le
+portefeuille du patient ne re-scelle la clé pour un demandeur que si l'état de la chaîne atteste d'un
+accès valide (consentement ou break-glass en cours) : le déchiffrement est \emph{conditionné} au
+consentement.
+
+\paragraph{Pseudonymat et corrélation contrôlée.}
+Un patient dérive une identité distincte (clés et pseudonyme) pour chaque établissement à partir d'un
+secret maître. Deux hôpitaux ne peuvent donc pas corréler ses dossiers. Le patient peut néanmoins
+prouver lui-même le lien entre deux pseudonymes, en signant une déclaration commune avec les deux clés.
+
+\paragraph{Consentement dynamique et granulaire.}
+Un consentement précise un destinataire, une liste de dossiers, une finalité (soins ou recherche),
+une échéance et un nombre maximal d'accès. Seul le patient propriétaire peut l'accorder ou le révoquer.
+La révocation coupe immédiatement les accès en cours. La limitation de finalité est appliquée dans la
+machine à états :
+\begin{itemize}
+  \item la recherche est réservée aux chercheurs ;
+  \item une recherche sur des données génétiques exige un consentement explicite.
+\end{itemize}
+
+\paragraph{Break-glass.}
+Un praticien déclare une urgence avec une justification obligatoire. La transaction passe en mode
+\mode{Urgence} et l'accès est accordé pour une heure. L'événement est journalisé au niveau CRITIQUE et
+notifié au patient, à l'établissement détenteur et aux auditeurs. Un auditeur qualifie ensuite l'accès
+de justifié ou d'abusif. Un abus réduit la confiance du praticien de 0,4 (son droit de break-glass est
+suspendu sous 0,5) et pénalise la réputation de son établissement.
+
+\paragraph{Journal d'audit et minimisation.}
+Toute demande d'accès, accordée ou refusée, produit une entrée immuable que le patient peut consulter.
+Aucune donnée clinique n'est stockée on-chain. Le droit à l'effacement est mis en œuvre par
+\emph{crypto-effacement} : le patient détruit son jeton ERC-721 et la clé de données, ce qui rend le
+chiffré off-chain inexploitable, tandis que l'historique d'accès, obligation légale, est conservé.
+
+% =================================================================== 8
+\section{Smart contracts}
+\label{sec:sc}
+
+Les contrats sont écrits en Solidity 0.8.28 avec OpenZeppelin 5, et testés avec Hardhat.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\linewidth}{@{}lX@{}}
+\toprule
+Contrat & Rôle \\
+\midrule
+\texttt{MedicalRecordNFT} (ERC-721) &
+Un dossier ou ensemble de données cliniques est un jeton. Il porte l'empreinte, la référence chiffrée,
+le type de donnée et la sensibilité (1 à 3). Le jeton n'est pas transférable (lié au patient). Les
+fonctions \texttt{verifyIntegrity} et \texttt{eraseRecord} (droit à l'effacement) sont fournies. \\
+\texttt{ConsentToken} (ERC-20) &
+Jeton de consentement, sans décimale et non transférable : 1 jeton = 1 accès autorisé. Il est déployé
+deux fois : jetons d'accès aux soins (MAT) et droits de recherche (MRR). \\
+\texttt{ConsentManager} &
+Politiques de consentement : finalité, durée, nombre d'accès, révocation et expiration (les jetons
+restants sont brûlés). L'accès brûle un jeton ; un accès refusé ne provoque pas de \emph{revert}, afin
+que la tentative reste journalisée. Le contrat gère aussi le break-glass, avec revue par un auditeur et
+suspension après deux abus. \\
+\texttt{AccessAuditLog} &
+Journal append-only (aucune fonction de modification ni de suppression), en écriture réservée au
+\texttt{ConsentManager}, interrogeable par patient. \\
+\bottomrule
+\end{tabularx}
+\caption{Suite de smart contracts.}
+\end{table}
+
+Les rôles (établissement, praticien, chercheur, auditeur) sont gérés on-chain par
+\texttt{AccessControl} (RBAC). Dix-huit tests Hardhat couvrent notamment :
+\begin{itemize}
+  \item le mint réservé aux établissements et la non-transférabilité des jetons ;
+  \item l'accès accordé, refusé et journalisé ;
+  \item la limite du nombre d'accès, l'expiration et la révocation ;
+  \item la limitation de finalité et le consentement génétique explicite ;
+  \item le break-glass avec notification, puis la suspension après deux abus ;
+  \item l'écriture du journal réservée au \texttt{ConsentManager}.
+\end{itemize}
+
+% =================================================================== 9
+\section{Méthodologie expérimentale}
+\label{sec:method}
+
+\paragraph{Banc d'essai.}
+Le prototype Python fait tourner $N$ validateurs dans un même processus. Les opérations
+cryptographiques sont réelles : signatures, vérifications, chiffrement. Le temps de calcul de la
+validation d'un bloc est mesuré, puis ajouté aux latences réseau simulées. La latence de finalité
+d'une transaction est mesurée de son arrivée à la finalisation de son bloc.
+
+\paragraph{Charge.}
+Les transactions arrivent selon un processus de Poisson de taux $\lambda$ (tx/s). Le mélange est de
+80\,\% de dossiers cliniques (\mode{Standard}), 15\,\% de séquences génétiques (\mode{Strict}) et 5\,\%
+de break-glass (\mode{Urgence}). Chaque mesure couvre au moins 400 transactions et 3\,s simulées. Les
+blocs contiennent au plus 50 transactions.
+
+\paragraph{Fautes.}
+Les nœuds \emph{crash} ne répondent plus. Les nœuds \emph{byzantins} falsifient le contenu d'une
+transaction lorsqu'ils proposent, et votent à l'inverse de la validité objective du bloc. Les
+proportions testées sont de 10, 20 et 33\,\% sur 10 validateurs. Chaque configuration est évaluée avec
+et sans réputation (poids uniformes, sans quarantaine).
+
+\paragraph{Métriques.}
+Les métriques exigées par l'énoncé sont :
+\begin{itemize}
+  \item le débit (TPS) ;
+  \item la latence de finalité moyenne et au 95\textsuperscript{e} centile, par classe de transaction ;
+  \item le taux de blocs finalisés et les violations de sûreté ;
+  \item le nombre de messages par transaction (coût de communication) ;
+  \item l'équité de Jain~\cite{jain} sur les propositions des validateurs honnêtes ;
+  \item le temps de détection d'un comportement malveillant.
+\end{itemize}
+
+\paragraph{Scénarios.}
+\begin{description}
+  \item[E1] Réseau sain avec charge progressive.
+  \item[E2] Nœuds byzantins et crash.
+  \item[E3] Comparaison du mode adaptatif avec deux modes fixes (tout \mode{Strict}, tout \mode{Standard}).
+  \item[E4] Basculement entre modes (rafales d'urgences puis de données génétiques) et variation
+    dynamique du nombre de validateurs : 2 ajoutés, puis 1 retiré en cours d'exécution.
+\end{description}
+Les attaques spécifiques au domaine sont vérifiées par les tests automatisés :
+\begin{itemize}
+  \item accès non autorisé ;
+  \item révocation ;
+  \item falsification on-chain et off-chain ;
+  \item rejeu et usurpation d'identité ;
+  \item établissement malveillant ;
+  \item break-glass abusif.
+\end{itemize}
+
+\paragraph{Reproductibilité.}
+\texttt{python experiments/run\_experiments.py} régénère les fichiers CSV, puis
+\texttt{python rapport/figures/make\_figures.py} régénère les figures et tableaux de ce rapport. Le
+temps de calcul étant mesuré réellement, les résultats varient d'environ $\pm$10\,\% d'une exécution
+à l'autre. La version finale moyennera 5 graines.
+
+% =================================================================== 10
+\section{Résultats préliminaires}
+\label{sec:results}
+
+\subsection{E1 -- Charge progressive (7 validateurs)}
+Le débit suit la charge jusqu'à 400 tx/s (379 TPS mesurés) puis sature : 544 TPS pour 800 tx/s
+soumises (figure~\ref{fig:e1}). Au-delà de la saturation, la latence des transactions cliniques
+explose (1\,002\,ms), alors que la \textbf{latence des urgences reste stable} : de 101\,ms à 25 tx/s, elle
+ne monte qu'à 141\,ms à 800 tx/s. C'est l'effet recherché de l'ordonnanceur : une urgence ne fait jamais
+la queue. Les données génétiques restent autour de 200--215\,ms, ce qui correspond à l'attente de
+regroupement (150\,ms) plus un tour \mode{Strict}.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.49\linewidth]{figures/fig_e1_debit.pdf}\hfill
+\includegraphics[width=0.49\linewidth]{figures/fig_e1_latence.pdf}
+\caption{E1 -- Débit mesuré (gauche) et latence de finalité par classe (droite, échelles
+logarithmiques) en fonction de la charge soumise.}
+\label{fig:e1}
+\end{figure}
+
+\subsection{E2 -- Nœuds byzantins et crash (10 validateurs)}
+Sans réputation, chaque bloc falsifié proposé par un byzantin est rejeté et ses transactions doivent
+être reproposées : le taux de blocs finalisés tombe à 88,7\,\%, 77,4\,\% et 63,5\,\% pour 10, 20 et
+33\,\% de byzantins. Avec réputation, \textbf{100\,\% des blocs sont finalisés dans tous les cas}. Les
+byzantins sont détectés et mis en quarantaine 0 à 1 tour après leur première faute (25 à 35\,ms en temps
+simulé), avant de pouvoir nuire durablement. \textbf{Aucun bloc invalide n'a été finalisé} dans aucune
+configuration. Les pannes (crash) jusqu'à 33\,\% n'affectent pas la finalité.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.62\linewidth]{figures/fig_e2_finalite.pdf}
+\caption{E2 -- Taux de blocs finalisés selon la proportion de validateurs byzantins.}
+\label{fig:e2}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lllrrrrrr@{}}
+\toprule
+Faute & Prop. & Rép. & Finalité (\%) & Rejetés & Violations & Lat. moy. (ms) & Quarant. & Détection (ms) \\
+\midrule
+\input{tables/tab_e2.tex}
+\end{tabular}
+\caption{E2 -- Résultats détaillés (charge 100 tx/s). « Quarant. » compte les mises en quarantaine,
+récidives comprises.}
+\end{table}
+
+\subsection{E3 -- Consensus adaptatif contre modes fixes (10 validateurs)}
+À débit égal, le mode adaptatif réduit par rapport à « tout \mode{Strict} » :
+\begin{itemize}
+  \item la latence des urgences de 15\,\% à 100 tx/s et de 19\,\% à 400 tx/s ;
+  \item celle des données cliniques d'environ 20\,\% ;
+  \item le nombre de messages par transaction de 51\,\% et 36\,\%.
+\end{itemize}
+« Tout \mode{Standard} » est plus rapide, mais valide les données génétiques à la simple majorité, en
+une phase, sans garantie $2f+1$, ce qui est inacceptable pour ces données. Le compromis du mode
+adaptatif porte sur les données génétiques : leur latence augmente de 34\,\% (100 tx/s) et de 19\,\%
+(400 tx/s), à cause de l'attente de regroupement. C'est le prix de l'amortissement du coût
+$O(n^2)$ du BFT ; il est réglable par le paramètre d'attente maximale.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\linewidth]{figures/fig_e3_latences.pdf}
+\caption{E3 -- Latence moyenne par classe de transaction pour les trois configurations, à 100 et
+400 tx/s.}
+\label{fig:e3}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{@{}rlrrrrr@{}}
+\toprule
+Charge & Configuration & TPS & Urgence (ms) & Clinique (ms) & Génétique (ms) & Msg/tx \\
+\midrule
+\input{tables/tab_e3.tex}
+\end{tabular}
+\caption{E3 -- Débit, latences moyennes par classe et coût de communication.}
+\end{table}
+
+\subsection{E4 -- Transitions de mode et variation des validateurs}
+Les phases successives (routine, rafale d'urgences, rafale génétique, retour à la routine), avec deux
+validateurs ajoutés et un retiré pendant la première phase, se déroulent sans perte de finalité ni
+violation de sûreté (tableau~\ref{tab:e4}). La latence augmente pendant la rafale génétique, où les
+blocs \mode{Strict} sont majoritaires, puis revient immédiatement à son niveau initial : la transition
+est stable.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+Phase & Validateurs & Finalité (\%) & Violations & Lat. moy. (ms) & Lat. p95 (ms) & Msg/tx \\
+\midrule
+\input{tables/tab_e4.tex}
+\end{tabular}
+\caption{E4 -- Stabilité lors des basculements de mode (100 tx/s).}
+\label{tab:e4}
+\end{table}
+
+% =================================================================== 11
+\section{Discussion et limites}
+
+\paragraph{Apport de l'adaptation.}
+Les résultats confirment l'intérêt de découpler la politique de validation du réseau de celle de
+chaque transaction :
+\begin{itemize}
+  \item les urgences obtiennent une latence bornée, indépendante de la charge ;
+  \item les données génétiques bénéficient d'une garantie BFT ;
+  \item le reste du trafic n'en paie pas le coût.
+\end{itemize}
+La réputation fondée sur des preuves est déterminante face aux byzantins : sans elle, chaque
+proposition falsifiée fait perdre un tour.
+
+\paragraph{Limites actuelles.}
+\begin{itemize}
+  \item Le réseau est simulé en mémoire. Les latences sont modélisées et ne reflètent pas les
+        partitions réelles ni la bande passante.
+  \item La chaîne Python et les contrats Solidity appliquent les mêmes règles mais ne sont pas encore
+        reliés.
+  \item Le comportement byzantin modélisé est simple (falsification, vote inversé). Un adversaire
+        \emph{lent}, qui ne triche qu'occasionnellement, reste à évaluer.
+  \item Les preuves à divulgation nulle de connaissance (ZKP) prévues par l'énoncé ne sont pas encore
+        implémentées.
+  \item Les résultats proviennent d'une seule graine par configuration.
+\end{itemize}
+
+% =================================================================== 12
+\section{Conclusion et perspectives}
+Nous avons conçu et implémenté MedChain, une blockchain médicale modulaire dont le Consensus Médical
+Contextuel adapte la politique de validation à l'urgence et à la sensibilité de chaque transaction,
+appuyée sur une réputation des établissements fondée sur des fautes prouvées. Le patient garde le
+contrôle de ses données grâce au consentement dynamique, matérialisé par des jetons ERC-20 et des
+dossiers ERC-721, au chiffrement côté client et à un journal d'accès immuable. Le break-glass garantit
+l'accès d'urgence sous audit renforcé. Le prototype compte 28 tests Python et 18 tests Solidity, tous
+au vert, et les premières mesures valident les choix de conception.
+
+\paragraph{Travaux restants (25 décembre -- 8 janvier).}
+\begin{enumerate}
+  \item \textbf{ZKP simplifiée} : preuve de Schnorr de détention d'un consentement valide, sans révéler
+        le dossier concerné.
+  \item \textbf{API REST et tableau de bord web} : blocs, modes, réputations, journal du patient.
+  \item \textbf{Pont web3.py} entre la chaîne Python et les contrats.
+  \item \textbf{Campagne finale} : 5 graines par configuration, écarts-types, étude de sensibilité des
+        seuils (0,35 ; 0,70 ; 150\,ms), adversaire lent, rapport de coût en gas.
+  \item \textbf{Version finale du rapport} et soutenance.
+\end{enumerate}
+
+% ------------------------------------------------------------------ références
+\begin{thebibliography}{99}
+\bibitem{medrec} A.~Azaria, A.~Ekblaw, T.~Vieira, A.~Lippman. \emph{MedRec: Using Blockchain for Medical Data Access and Permission Management}. 2nd International Conference on Open and Big Data (OBD), 2016.
+\bibitem{medshare} Q.~Xia, E.~B.~Sifah, K.~O.~Asamoah, J.~Gao, X.~Du, M.~Guizani. \emph{MeDShare: Trust-Less Medical Data Sharing Among Cloud Service Providers via Blockchain}. IEEE Access, 5, 2017.
+\bibitem{fhirchain} P.~Zhang, J.~White, D.~C.~Schmidt, G.~Lenz, S.~T.~Rosenbloom. \emph{FHIRChain: Applying Blockchain to Securely and Scalably Share Clinical Data}. Computational and Structural Biotechnology Journal, 16, 2018.
+\bibitem{ancile} G.~G.~Dagher, J.~Mohler, M.~Milojkovic, P.~B.~Marella. \emph{Ancile: Privacy-preserving framework for access control and interoperability of electronic health records using blockchain technology}. Sustainable Cities and Society, 39, 2018.
+\bibitem{fhir} HL7 International. \emph{Fast Healthcare Interoperability Resources (FHIR), Release 4}. 2019.
+\bibitem{lamport} L.~Lamport, R.~Shostak, M.~Pease. \emph{The Byzantine Generals Problem}. ACM Transactions on Programming Languages and Systems, 4(3), 1982.
+\bibitem{pbft} M.~Castro, B.~Liskov. \emph{Practical Byzantine Fault Tolerance}. 3rd Symposium on Operating Systems Design and Implementation (OSDI), 1999.
+\bibitem{tendermint} E.~Buchman, J.~Kwon, Z.~Milosevic. \emph{The latest gossip on BFT consensus}. arXiv:1807.04938, 2018.
+\bibitem{hotstuff} M.~Yin, D.~Malkhi, M.~K.~Reiter, G.~Golan~Gueta, I.~Abraham. \emph{HotStuff: BFT Consensus with Linearity and Responsiveness}. ACM PODC, 2019.
+\bibitem{poa} S.~De~Angelis, L.~Aniello, R.~Baldoni, F.~Lombardi, A.~Margheri, V.~Sassone. \emph{PBFT vs Proof-of-Authority: Applying the CAP Theorem to Permissioned Blockchain}. Italian Conference on Cyber Security (ITASEC), 2018.
+\bibitem{repucoin} J.~Yu, D.~Kozhaya, J.~Decouchant, P.~Esteves-Verissimo. \emph{RepuCoin: Your Reputation Is Your Power}. IEEE Transactions on Computers, 68(8), 2019.
+\bibitem{sybil} J.~R.~Douceur. \emph{The Sybil Attack}. International Workshop on Peer-to-Peer Systems (IPTPS), 2002.
+\bibitem{breakglass} A.~Ferreira, R.~Cruz-Correia, L.~Antunes, P.~Farinha, E.~Oliveira-Palhares, D.~W.~Chadwick, A.~Costa-Pereira. \emph{How to Break Access Control in a Controlled Manner}. 19th IEEE Symposium on Computer-Based Medical Systems (CBMS), 2006.
+\bibitem{jain} R.~Jain, D.-M.~Chiu, W.~Hawe. \emph{A Quantitative Measure of Fairness and Discrimination for Resource Allocation in Shared Computer Systems}. DEC Research Report TR-301, 1984.
+\bibitem{ed25519} D.~J.~Bernstein, N.~Duif, T.~Lange, P.~Schwabe, B.-Y.~Yang. \emph{High-speed high-security signatures}. Journal of Cryptographic Engineering, 2(2), 2012.
+\end{thebibliography}
+
+% ------------------------------------------------------------------ annexes
+\appendix
+\section{Correspondance avec les exigences de l'énoncé}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\linewidth}{@{}Xll@{}}
+\toprule
+Exigence & État & Implémentation \\
+\midrule
+Consensus contextuel (urgence, type de donnée, acteurs) & fait & \texttt{context.py}, \texttt{consensus/} \\
+Politiques différenciées (rapide / strict multi-parties) & fait & \texttt{policies.py} \\
+Réputation des établissements et praticiens & fait & \texttt{reputation.py}, \texttt{execution.py} \\
+Consentement temporaire, par finalité, révocable & fait & \texttt{execution.py}, \texttt{ConsentManager} \\
+Chiffrement côté patient, déchiffrement conditionnel & fait & \texttt{fhir.py}, \texttt{crypto.py} \\
+Break-glass avec audit renforcé et notifications & fait & \texttt{execution.py}, \texttt{ConsentManager} \\
+Stockage hybride on-chain / off-chain & fait & \texttt{storage.py} \\
+Identités pseudonymes et corrélation contrôlée & fait & \texttt{identity.py} \\
+API HL7/FHIR simulée & partiel & passerelle Python ; API REST à venir \\
+ERC-721 dossiers, ERC-20 consentement / recherche & fait & \texttt{MedicalRecordNFT}, \texttt{ConsentToken} \\
+Contrats d'audit et de journalisation & fait & \texttt{AccessAuditLog} \\
+ZKP ou chiffrement homomorphe simplifié & à faire & S4 \\
+Tests avec nœuds byzantins et charge & fait & 28 + 18 tests, E1--E4 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Organisation de l'équipe}
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\linewidth}{@{}llX@{}}
+\toprule
+Membre & Rôle & Périmètre \\
+\midrule
+Membre 1 & Responsable architecture & cœur blockchain, stockage, réseau, ordonnanceur, diagrammes \\
+Membre 2 & Consensus et réputation & détection de contexte, politiques, moteur CMC, réputation \\
+Membre 3 & Smart contracts & ERC-721, ERC-20, ConsentManager, journal d'audit, tests Hardhat \\
+Membre 4 & Responsable expérimentation & règles métier santé, FHIR, chiffrement, tests, campagne E1--E4 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+Semaine & Dates & Objectif \\
+\midrule
+S1 & 4--10 déc. & Analyse, état de l'art, architecture, formalisation du consensus \\
+S2 & 11--17 déc. & Cœur blockchain, identités, cryptographie, contrats ERC-721/ERC-20 \\
+S3 & 18--24 déc. & Consensus contextuel, réputation, consentement, break-glass, tests, mesures \\
+S4 & 25--31 déc. & ZKP, API REST et tableau de bord, pont web3, campagne finale \\
+S5 & 1--8 janv. & Rapport final, diagrammes, soutenance \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\end{document}

@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+contracts/node_modules/
+contracts/artifacts/
+contracts/cache/
+contracts/typechain-types/
+contracts/coverage/
+contracts/deployments.*.json
+
+# dépendances Node (réinstallables avec npm install)
+node_modules/

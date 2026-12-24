@@ -1,0 +1,7 @@
+charge_tx_s,configuration,tx,finalized,tps,lat_moy_ms,lat_p95_ms,lat_urgence_ms,lat_clinique_ms,lat_genetique_ms,taux_finalite_blocs,blocs_rejetes,violations_surete,msgs_par_tx,equite_jain,quarantaines,detection_ms_moy
+100,adaptatif (CMC),400,400,92.1,136.4,255.8,132.9,121.2,210.5,1.0,0,0,9.7,0.876,0,
+100,tout STRICT,400,400,91.0,156.2,203.3,157.2,155.9,157.5,1.0,0,0,19.8,0.82,0,
+100,tout STANDARD,400,400,92.8,104.8,136.9,103.7,104.0,108.7,1.0,0,0,2.8,0.92,0,
+400,adaptatif (CMC),1200,1200,372.9,150.0,246.0,142.5,138.4,210.6,1.0,0,0,2.8,0.84,0,
+400,tout STRICT,1200,1200,381.5,174.5,224.9,175.6,173.8,177.4,1.0,0,0,4.4,0.808,0,
+400,tout STANDARD,1200,1200,391.5,113.3,146.2,115.9,113.1,113.4,1.0,0,0,0.6,0.82,0,

@@ -1,0 +1,5 @@
+phase,tx,finalized,tps,lat_moy_ms,lat_p95_ms,lat_urgence_ms,lat_clinique_ms,lat_genetique_ms,taux_finalite_blocs,blocs_rejetes,violations_surete,msgs_par_tx,equite_jain,quarantaines,detection_ms_moy,validateurs
+routine,100,100,76.5,99.1,132.6,,99.1,,1.0,0,0,2.7,0.716,0,,8
+rafale urgences,50,50,76.3,96.4,121.7,96.4,,,1.0,0,0,1.2,0.629,0,,8
+rafale génétique,100,100,74.4,154.9,197.5,,,154.9,1.0,0,0,15.5,0.747,0,,8
+retour routine,100,100,75.9,102.2,129.1,,102.2,,1.0,0,0,2.7,0.837,0,,8
