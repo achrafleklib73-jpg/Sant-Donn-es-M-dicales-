@@ -15,6 +15,7 @@ from dataclasses import dataclass
 
 from .core.transaction import Transaction, TxType
 from .identity import Identity, Role
+from .zkp import is_group_element
 
 DATA_SENSITIVITY = {"ADMINISTRATIVE": 1, "RESEARCH_ANON": 1, "CLINICAL": 2, "IMAGING": 2, "GENETIC": 3}
 PURPOSES = {"CARE", "RESEARCH", "INSURANCE"}
@@ -162,10 +163,18 @@ class WorldState:
                 raise Rejected("recherche sur données génétiques : consentement explicite requis")
         if p["purpose"] == "RESEARCH" and grantee.role != Role.RESEARCHER:
             raise Rejected("finalité recherche réservée aux chercheurs")
+        zk_pub = p.get("zk_pub")
+        if zk_pub is not None:
+            try:
+                valid_key = is_group_element(int(zk_pub, 16))
+            except (TypeError, ValueError):
+                valid_key = False
+            if not valid_key:
+                raise Rejected("clé de preuve ZK invalide (hors du sous-groupe)")
         self.consents[p["consent_id"]] = {
             "patient": patient.entity_id, "grantee": p["grantee"], "record_ids": list(p["record_ids"]),
             "purpose": p["purpose"], "expires_at": p["expires_at"], "max_accesses": p.get("max_accesses", 1),
-            "used": 0, "revoked": False, "granted_at": now,
+            "used": 0, "revoked": False, "granted_at": now, "zk_pub": zk_pub,
         }
         for rid in p["record_ids"]:
             self._audit(height, now, "CONSENT_GRANTED", patient.entity_id, rid, purpose=p["purpose"])

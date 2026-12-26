@@ -1,6 +1,6 @@
 # MedChain : ce que chaque membre a fait, et comment ça marche
 
-**Projet 2 – Santé et données médicales.** Travail du 4 au 24 décembre 2026, point d'avancement le 25 décembre.
+**Projet 2 – Santé et données médicales.** Travail du 4 décembre 2026 au 8 janvier 2027 : point d'avancement le 25 décembre, rendu final et soutenance le 8 janvier.
 
 Ce fichier explique **tout le projet**, partie par partie, pour que chaque membre puisse :
 - comprendre son propre travail ;
@@ -24,12 +24,12 @@ Ce fichier explique **tout le projet**, partie par partie, pour que chaque membr
 
 | Membre | Rôle | Fichiers principaux | Tests | Diapositives |
 |---|---|---|---|---|
-| **Membre 1** | Responsable architecture | `core/`, `crypto.py`, `storage.py`, `network.py`, `simulation.py` | 7 (`test_core.py`) | 1–4, 7, 16 |
-| **Membre 2** | Consensus et réputation | `context.py`, `consensus/`, `reputation.py`, `node.py` | 9 (`test_consensus.py`) | 5, 6, 8, 12 |
-| **Membre 3** | Smart contracts | `contracts/` (4 contrats Solidity, tests, déploiement) | 18 (Hardhat) | 10, 17 |
-| **Membre 4** | Responsable expérimentation | `execution.py`, `identity.py`, `fhir.py`, `scenario.py`, `demo.py`, `experiments/` | 12 (`test_consent_and_access.py`) | 9, 11, 13, 14, 15 |
+| **Membre 1** | Responsable architecture | `core/`, `crypto.py`, `storage.py`, `network.py`, `simulation.py`, `api.py`, `dashboard/` | 7 (`test_core.py`) + 5 (`test_api.py`) | 1–4, 7, 12, 22 |
+| **Membre 2** | Consensus et réputation | `context.py`, `consensus/`, `reputation.py`, `node.py` | 12 (`test_consensus.py`) | 5, 6, 8, 15, 18, 19 |
+| **Membre 3** | Smart contracts | `contracts/` (4 contrats, tests, gas), `bridge.py`, `bridge_demo.py` | 18 (Hardhat) + 1 (`test_bridge.py`) | 10, 13, 23 |
+| **Membre 4** | Responsable expérimentation | `execution.py`, `identity.py`, `fhir.py`, `zkp.py`, `scenario.py`, `demo.py`, `experiments/` | 12 (`test_consent_and_access.py`) + 11 (`test_zkp_and_attacks.py`) | 9, 11, 14, 16, 17, 20, 21 |
 
-Tous les chemins Python ci-dessus sont dans `node/medchain/`, sauf `demo.py` et `experiments/`, qui sont dans `node/`.
+Les chemins Python sont dans `node/medchain/`, sauf `api.py`, `dashboard/`, `demo.py`, `bridge_demo.py` et `experiments/`, qui sont dans `node/`. Au total : **48 tests Python + 18 tests Solidity**.
 
 ---
 
@@ -79,7 +79,7 @@ Stockage    : chaîne + Merkle · stockage hors chaîne chiffré                
 **Pourquoi un prototype en Python et des contrats Solidity séparés ?**
 - Le prototype Python nous permet de concevoir **notre propre consensus**, ce qu'on ne peut pas faire sur Ethereum.
 - Les contrats Solidity montrent la même logique dans un format standard (ERC-721 et ERC-20), comme le demande l'énoncé.
-- Le pont entre les deux est prévu en semaine 4.
+- Le pont web3.py (Membre 3) relie les deux : chaque opération de MedChain est rejouée sur les contrats.
 
 ---
 
@@ -198,10 +198,33 @@ C'est le **stockage hybride**, c'est-à-dire réparti entre la chaîne et l'ext�
   - La cryptographie, en revanche, est réelle : on mesure son vrai temps de calcul.
   - Le transport réel est prévu, car l'interface est isolée.
 
-### Reste à faire
-- API REST : routes `/fhir`, `/chain`, `/audit/{patient}` et `/metrics`.
-- Tableau de bord web.
-- Section « Architecture » du rapport.
+### Phase finale (25 déc → 8 jan) : ce que tu as ajouté
+
+**1.7 L'API REST : `node/api.py` (diapositive 12)**
+- C'est la porte d'entrée d'un système hospitalier : il envoie du JSON en HTTP, MedChain répond en JSON. C'est la « simulation HL7/FHIR » demandée par l'énoncé.
+- Construite avec `http.server` de la bibliothèque standard (aucune dépendance) ; `ThreadingHTTPServer` sert plusieurs requêtes à la fois, et un verrou (`RLock`) protège la chaîne.
+- Une table de routes associe une expression régulière à une fonction :
+  - lecture : `GET /api/metrics`, `/api/chain`, `/api/chain/{h}`, `/api/reputation`, `/api/records`, `/api/audit/{patient}`, `/api/actors`, `/api/integrity` ;
+  - écriture : `POST /api/fhir`, `/api/consent`, `/api/revoke`, `/api/access`, `/api/records/{id}/read`, `/api/break-glass`, `/api/review`, `/api/simulate`.
+- Les erreurs suivent les codes HTTP : 400 (requête mal formée), 403 (accès refusé), 404 (inconnu), 409 (conflit, par exemple un rejeu).
+- Lancer : `cd node && python api.py`, puis ouvrir http://127.0.0.1:8000.
+
+**1.8 Le tableau de bord : `node/dashboard/index.html`**
+- Une seule page HTML + JavaScript, sans framework, qui interroge l'API toutes les 2 secondes.
+- Elle affiche : tuiles (blocs, finalité, latences), répartition des modes URGENCE / STANDARD / STRICT, réputation de chaque établissement avec la ligne de quarantaine à 0,35, derniers blocs, journal du patient, et des boutons pour déclencher les scénarios.
+
+**1.9 Le contrôle d'admission : `simulation.py`**
+- Avant d'entrer dans le mempool (la file d'attente), chaque transaction est vérifiée : signature, autorisation, nonce déjà consommé, et doublon déjà en attente.
+- Une transaction refusée lève `AdmissionError` et est comptée dans les métriques (`admission_rejects`).
+- Intérêt : un rejeu est arrêté **avant** de coûter un tour de consensus. Les validateurs revérifient quand même tout dans le bloc (défense en profondeur).
+
+**Tes 5 nouveaux tests (`test_api.py`)** : lecture du tableau de bord, flux FHIR → consentement → accès → lecture, break-glass en URGENCE et génétique en STRICT, codes d'erreur, simulation de charge. Le serveur est lancé sur un port libre dans un fil d'exécution.
+
+**À dire à l'oral (30 s, diapositive 12)** : « MedChain s'utilise comme un vrai service : un hôpital envoie une ressource FHIR à notre API, elle est chiffrée côté client et le mode de consensus est choisi automatiquement. Le tableau de bord montre en direct les blocs, les modes et la réputation : ici, l'établissement malveillant est en quarantaine. »
+
+**Questions probables du jury**
+- **« Pourquoi pas FastAPI ? »** Pour n'avoir aucune dépendance de plus : `http.server` suffit pour une démonstration et se lance partout. Le découpage en routes permettrait de passer à FastAPI sans toucher au cœur.
+- **« L'API est-elle authentifiée ? »** Dans la démo, l'API agit pour des identités déjà enregistrées et signe en leur nom. En production, chaque hôpital signerait lui-même ses transactions (la clé ne quitterait pas l'hôpital), et l'API serait derrière TLS mutuel.
 
 ---
 
@@ -239,7 +262,7 @@ Puis trois règles, appliquées **dans cet ordre** :
   - ρ = 0,6 × 0,5 + 0,2 × 0,25 + 0,2 × 0,5 = 0,45, donc mode **STANDARD**.
 - **Ajout d'un dossier génétique.** La règle R2 s'applique directement, donc mode **STRICT**.
 
-*Remarque honnête :* avec les poids actuels, c'est surtout le type génétique qui déclenche R2. Le seuil de 0,70 sert de filet de sécurité pour des opérations futures plus risquées. L'étude de ces seuils est prévue en semaine 4.
+*Remarque honnête :* avec les poids actuels, c'est surtout le type génétique qui déclenche R2. Le seuil de 0,70 sert de filet de sécurité pour des opérations futures plus risquées. L'étude de sensibilité (E5, section 2.8) confirme que 0,70 est dans un plateau stable.
 
 ### 2.2 Les trois politiques : `consensus/policies.py` (diapositive 6)
 
@@ -318,13 +341,13 @@ score = (0,50 × conformité + 0,25 × certification + 0,25 × participation) ×
 - **Conclusion :**
   - un mauvais votant est isolé en **1 tour** après sa première faute ;
   - un proposeur tricheur est isolé en **0 tour** ;
-  - d'où le « 0 à 1 tour » (environ 30 ms) de la diapositive 12.
+  - d'où le « 0 à 1 tour » (environ 30 ms) de la diapositive 15.
 
 **Pourquoi parle-t-on de « fautes prouvées » ?**
 - Chaque vote est **signé**. Un vote « oui » sur un bloc objectivement invalide est donc une **preuve** contre son auteur.
 - Personne ne peut faire baisser la réputation d'un autre simplement en l'accusant : seules les preuves comptent.
 
-### Ce que prouvent tes 9 tests (`test_consensus.py`)
+### Ce que prouvent tes 9 premiers tests (`test_consensus.py`)
 | Test | Ce qu'il prouve |
 |---|---|
 | `test_detection_de_contexte` | break-glass → URGENCE, génétique → STRICT, clinique → STANDARD |
@@ -347,12 +370,37 @@ score = (0,50 × conformité + 0,25 × certification + 0,25 × participation) ×
   - **Dans les deux cas,** aucun bloc invalide n'est accepté, car les 7 honnêtes votent « non ».
 - **« Pourquoi 2f+1 votes en plus des 2/3 du poids ? »** Le poids seul pourrait laisser quelques établissements très bien notés valider une donnée génétique à eux seuls. Le nombre de votes garantit qu'au moins f+1 honnêtes ont approuvé.
 - **« Le tirage du proposeur favorise-t-il les gros établissements ? »** Il favorise les établissements **fiables**, pas les gros. L'équité entre honnêtes est mesurée par l'indice de Jain.
-- **« Un nœud peut-il tricher rarement pour rester sous le seuil ? »** C'est une limite connue : l'attaque « 1 fois sur 10 » sera étudiée en semaine 4. Même dans ce cas, la sûreté est préservée, car chaque bloc invalide est rejeté par les honnêtes.
+- **« Un nœud peut-il tricher rarement pour rester sous le seuil ? »** Oui, c'est l'attaque lente : voir la section 2.7 ci-dessous. Même dans ce cas, la sûreté est préservée, car chaque bloc invalide est rejeté par les honnêtes.
 
-### Reste à faire
-- Étude de sensibilité : seuils 0,35 et 0,70, `STRICT_MAX_WAIT_MS`, taille des comités.
-- Attaque de réputation lente.
-- Sections « Contributions » et « Consensus Médical Contextuel » du rapport.
+### Phase finale (25 déc → 8 jan) : ce que tu as ajouté
+
+**2.6 Deux nouveaux comportements de nœud : `node.py`**
+- `SLOW_BYZANTINE` : le nœud vote honnêtement, sauf une fois sur `cheat_every` (k) où il vote faux. Il essaie de rester sous le seuil de quarantaine.
+- `FLAKY` : un nœud **honnête** mais instable, qui manque 30 % des tours (panne réseau). Il sert à vérifier qu'on ne punit pas un honnête par erreur (faux positif).
+
+**2.7 L'attaque lente, expérience E6 (diapositive 19)**
+- Idée : chaque faute coûte −0,25 en conformité, mais chaque bon vote rend +5 %. Si on triche assez rarement, la réputation « remonte » entre deux fautes.
+- Calcul : les incidents décroissent de ×0,97 par tour, donc à l'équilibre l'indicateur d'incident vaut environ ι* ≈ 0,25 / (1 − 0,97ᵏ). Plus k est grand, plus ι* est petit.
+- Résultats (5 graines, 300 tours) :
+
+| Triche 1 fois sur k | 1 | 2 | 5 | 10 | 20 | 50 |
+|---|---|---|---|---|---|---|
+| 1re quarantaine au tour | 1 | 3 | 14 | 29 | 119 | jamais |
+| Temps en quarantaine | 97 % | 94 % | 77 % | 58 % | 19 % | 0 % |
+
+- À k = 50, l'attaquant n'est plus isolé, mais son poids tombe à 82 % de celui d'un honnête, et un vote faux isolé ne change rien face à une majorité honnête. **0 violation de sûreté** dans tous les cas.
+
+**2.8 L'étude de sensibilité, expérience E5 (diapositive 18)**
+- **Seuil de risque STRICT (0,70)** : à 0,40, 84 % du trafic part en BFT (trop cher) ; dès 0,60, seule la génétique y reste. 0,70 est au milieu d'un plateau stable.
+- **Attente des lots `STRICT_MAX_WAIT_MS` (150 ms)** : 50 ms donne une génétique à 166 ms mais 14 messages par transaction ; 150 ms donne 220 ms et 9,4 messages ; 600 ms descend à 5,5 messages, mais la latence monte à 436 ms. 150 ms est le compromis.
+- **Comité d'urgence (4)** : de 3 à 7 membres, la latence reste entre 105 et 109 ms, mais le coût en messages grandit. 4 tolère 1 byzantin.
+- **Seuil de quarantaine (0,35)** : à 0,25, l'attaquant lent n'est pas isolé ; à 0,35, il l'est sans faux positif ; à 0,75, le nœud honnête instable est exclu à tort.
+
+**Tes 3 nouveaux tests (`test_consensus.py`)** : attaquant à 1 sur 10 détecté, attaquant à 1 sur 50 non détecté mais poids réduit, nœud instable jamais mis en quarantaine.
+
+**À dire à l'oral (30 s, diapositives 18–19)** : « Nos seuils ne sont pas arbitraires : l'étude de sensibilité montre qu'ils sont dans des zones stables. Et tricher rarement ne paie pas : à une fois sur 10, l'attaquant est isolé au tour 29 ; à une fois sur 50, il n'est plus isolé, mais il ne pèse presque plus rien et n'a jamais cassé la sûreté. »
+
+**Question probable** : **« Comment contrer l'attaquant à 1 sur 50 ? »** En gardant un historique des fautes prouvées (par exemple, exclusion définitive après N fautes sur une fenêtre longue). C'est dans les perspectives du rapport.
 
 ---
 
@@ -447,20 +495,51 @@ Les tests réutilisent la même fonction `deployAll`.
 ### Questions probables du jury
 - **« Pourquoi un ERC-20 pour le consentement ? »** Un consentement « 3 accès » se représente naturellement par 3 jetons. On les compte, on les brûle à chaque usage, et on brûle le reste en cas de révocation. C'est simple et vérifiable par tous.
 - **« Le patient peut-il effacer le journal pour cacher quelque chose ? »** Non. Le journal n'a pas de fonction de suppression, et seul le `ConsentManager` y écrit.
-- **« Combien coûte chaque opération ? »** Le rapport de gas sera produit en semaine 4, avec `REPORT_GAS=1 npx hardhat test`.
+- **« Combien coûte chaque opération ? »** Voir le rapport de gas ci-dessous : environ 333 000 gas pour un consentement et 160 000 pour un accès.
 
-### Reste à faire
-- Rapport de gas.
-- Pont web3.py, pour que chaque dossier ajouté sur la chaîne Python crée un NFT.
-- Section « Smart contracts » du rapport.
-- Pendant la démo, Membre 3 lance `npx hardhat test`.
+### Phase finale (25 déc → 8 jan) : ce que tu as ajouté
+
+**3.6 Le rapport de gas : `contracts/gas-report.txt`**
+- Le gas mesure le travail de calcul et de stockage d'une transaction Ethereum. Il est payé en ETH : c'est le coût réel d'utilisation.
+- Généré avec le plugin `hardhat-gas-reporter` : `REPORT_GAS=1 npx hardhat test` (sous PowerShell : `$env:REPORT_GAS=1; npx hardhat test`).
+- Moyennes principales :
+
+| Fonction | Gas moyen |
+|---|---|
+| `grantConsent` | 333 406 |
+| `breakGlass` | 305 907 |
+| `requestAccess` | 161 559 |
+| `reviewBreakGlass` | 161 432 |
+| `revokeConsent` | 154 289 |
+| `mintRecord` | 142 576 |
+| `eraseRecord` | 43 187 |
+| Déploiement des 4 contrats | ≈ 6,1 millions |
+
+- Conclusion à retenir : un accès coûte environ 160 000 gas **même s'il est refusé**, parce qu'il est journalisé. Mettre tout le trafic hospitalier sur un réseau public serait trop cher : d'où l'architecture hybride, où MedChain porte le trafic et l'EVM sert d'ancrage vérifiable.
+
+**3.7 Le pont MedChain → contrats : `node/medchain/bridge.py` (diapositive 13)**
+- Il utilise **web3.py** pour parler à un nœud Hardhat local (`npx hardhat node`, adresse http://127.0.0.1:8545).
+- Chaque acteur MedChain reçoit un compte Ethereum **déterministe** (clé dérivée de son identifiant), crédité de 1 ETH et doté du bon rôle (`AccessControl`). Les transactions sont signées localement.
+- `sync()` relit les blocs finalisés de MedChain et rejoue chaque opération sur les contrats : dossier → `mintRecord`, consentement → `grantConsent`, accès → `requestAccess`, break-glass → `breakGlass`, revue → `reviewBreakGlass`, révocation → `revokeConsent`.
+- Pour chaque opération, il compare la décision MedChain (accordé ou refusé) à celle du contrat : c'est la colonne « cohérent ».
+- Démo : `cd node && python bridge_demo.py`. Résultat : **17/17 décisions identiques**, 2/2 empreintes de dossier égales, 16 entrées dans le journal on-chain. Le rapport est dans `node/experiments/results/bridge_report.md`.
+
+**Ton nouveau test (`test_bridge.py`)** : il synchronise un scénario et vérifie la cohérence ; il est ignoré automatiquement si aucun nœud Hardhat ne tourne.
+
+**À dire à l'oral (30 s, diapositive 13)** : « Les deux mondes sont reliés : le pont rejoue chaque opération de MedChain sur nos contrats, et les décisions sont identiques, 17 sur 17. Le rapport de gas justifie l'architecture : un accès coûte 160 000 gas, donc l'EVM sert d'ancrage, pas de support du trafic courant. »
+
+**Questions probables du jury**
+- **« Et si les deux côtés divergent ? »** Le pont le signale (opération « incohérente ») ; MedChain fait foi pour le trafic, le contrat sert de preuve publique. Dans notre scénario, il n'y a aucune divergence.
+- **« Pourquoi des comptes déterministes ? »** Pour que la démo soit reproductible : le même acteur a toujours la même adresse. En production, chaque établissement gérerait sa propre clé.
+
+Pendant la démo, Membre 3 lance `npx hardhat node` puis `python bridge_demo.py`.
 
 ---
 
 ## Membre 4 : données de santé, tests et expérimentation
 
 ### En une phrase
-Membre 4 a écrit **toutes les règles médicales** : identités, consentement, break-glass, journal, chiffrement des dossiers FHIR. Membre 4 a aussi écrit la **démo** et la **campagne de mesures** (E1 à E4), qui prouve que le consensus fonctionne.
+Membre 4 a écrit **toutes les règles médicales** : identités, consentement, break-glass, journal, chiffrement des dossiers FHIR. Membre 4 a aussi écrit la **démo** et la **campagne de mesures** (E1 à E8), la **preuve à divulgation nulle** et les **attaques du domaine santé**. La campagne prouve que le consensus fonctionne.
 
 ### 4.1 Les identités et pseudonymes : `identity.py`
 - Il y a **5 rôles** : patient, praticien, établissement, chercheur et auditeur.
@@ -518,7 +597,7 @@ Membre 4 a écrit **toutes les règles médicales** : identités, consentement, 
 
 **Conséquence :** sans consentement valide sur la chaîne, la clé n'est jamais libérée. **Révoquer coupe donc aussi le déchiffrement** (scénario 6 de la démo).
 
-### 4.4 La démo : `node/demo.py` (diapositive 15)
+### 4.4 La démo : `node/demo.py` (diapositive 21)
 Elle déroule **11 scénarios** sur 7 établissements, dont 1 malveillant :
 1. Le réseau et les réputations de départ.
 2. Les praticiens inscrits par leur établissement, et une patiente avec 2 pseudonymes non reliables, plus la preuve de lien.
@@ -584,11 +663,50 @@ Elle déroule **11 scénarios** sur 7 établissements, dont 1 malveillant :
   - C'est une exception contrôlée : justification obligatoire, audit critique, notification immédiate, revue a posteriori.
   - Deux abus font perdre le droit, et l'établissement est pénalisé.
 
-### Reste à faire
-- ZKP simplifiée : une preuve de Schnorr de « je détiens un consentement valide », sans révéler le dossier.
-- Campagne finale avec 5 graines.
-- Scénarios d'attaque : rejeu, usurpation, abus de break-glass.
-- Sections « Méthodologie » et « Résultats » du rapport.
+### Phase finale (25 déc → 8 jan) : ce que tu as ajouté
+
+**4.6 La preuve à divulgation nulle (ZKP) : `zkp.py` (diapositive 11)**
+- Le besoin : un chercheur veut prouver à un portail de recherche qu'il détient un consentement valide, **sans révéler quel patient** ni quel dossier.
+- Les briques :
+  - **Preuve de Schnorr** : prouver qu'on connaît x tel que Y = gˣ, sans révéler x.
+  - **Composition « OU » (Cramer-Damgård-Schoenmakers)** : prouver qu'on connaît le secret de **l'une** des clés Y₁…Yₙ, sans dire laquelle. C'est une preuve « en anneau ».
+  - **Fiat-Shamir** : le défi est un hachage, donc la preuve n'a pas besoin d'aller-retour.
+- Le déroulé :
+  1. Le chercheur tire un secret x et donne Y = gˣ au patient, qui l'inscrit dans son consentement (`zk_pub`). `execution.py` vérifie que Y est bien dans le bon sous-groupe.
+  2. L'**ensemble d'anonymat** = toutes les clés Y des consentements valides (non expirés, non révoqués, non épuisés) pour cette finalité, recalculé depuis la chaîne.
+  3. Le portail (`AnonymousAccessVerifier`) envoie un **nonce à usage unique**.
+  4. Le chercheur calcule la preuve en anneau liée au nonce ; le portail la vérifie, puis grille le nonce.
+- Le portail apprend : « un consentement valide existe et le demandeur en est le destinataire ». Il n'apprend pas : le patient, le dossier, l'identifiant du consentement.
+- Groupe : 2 048 bits, sous-groupe d'ordre 256 bits (type DSA). Coût (E8) : environ 11 ms par membre de l'anneau, soit 107 ms pour 10 consentements ; 64 octets par membre.
+
+**4.7 Les attaques du domaine santé, expérience E7 (diapositive 20)**
+
+| Attaque | Bloquées | Mécanisme |
+|---|---|---|
+| Rejeu d'une transaction finalisée | 20/20 | nonce déjà consommé (admission) |
+| Double soumission | 20/20 | doublon déjà dans le mempool |
+| Usurpation d'identité | 20/20 | clé publique ≠ celle de l'émetteur |
+| Modification d'une transaction signée | 20/20 | signature Ed25519 invalide |
+| Accès sans consentement répétés | 20/20 | refusés, journalisés, réputation de l'établissement en baisse (quarantaine) |
+| Break-glass abusif répété | 2/4 | les 2 premiers passent (c'est voulu : urgence vitale), puis le droit est suspendu |
+| ZKP rejouée / forgée / après révocation | 20/20 chacune | nonce unique, équation de vérification, anneau recalculé |
+| Rejeu inséré dans un bloc par un proposeur | 3/3 | bloc rejeté par les honnêtes, proposeur mis en quarantaine |
+
+Pendant toutes ces attaques : **0 violation de sûreté sur 52 blocs**.
+
+**4.8 La campagne finale E1–E8 : `run_experiments.py`**
+- Chaque configuration est répétée avec **5 graines** ; on publie moyenne ± écart-type. Commandes : `python experiments/run_experiments.py` (tout, environ 4 min), `--quick` (1 graine), `--only E6` (une seule expérience).
+- Les figures et tableaux du rapport sont régénérés par `python rapport/figures/make_figures.py`.
+- Chiffres clés : 370 TPS à 400 tx/s ; urgence à 139 ms même à 800 tx/s ; finalité 70,2 % → 99,6 % à 33 % de byzantins grâce à la réputation ; −52 % de messages face au tout-STRICT.
+
+**Tes 11 nouveaux tests (`test_zkp_and_attacks.py`)** : paramètres du groupe (test de primalité), preuve anonyme, anneau de plusieurs consentements, preuve rejouée ou forgée, révocation, clé ZK invalide, rejeu à l'admission, doublon en attente, usurpation et falsification, rejeu injecté par un proposeur, abus de break-glass.
+
+**À dire à l'oral (30 s, diapositives 11 et 20)** : « Un chercheur peut prouver qu'il a un consentement valide sans révéler quel patient : c'est une preuve de Schnorr en anneau, 107 millisecondes pour 10 consentements. Et toutes les attaques propres à la santé sont contenues : rejeu, usurpation, falsification, preuves frauduleuses ; après deux break-glass abusifs, le praticien perd son droit d'urgence. »
+
+**Questions probables du jury**
+- **« Pourquoi pas un zk-SNARK ? »** Un SNARK demande un circuit et souvent une cérémonie de mise en place. La preuve en anneau de Schnorr ne repose que sur le logarithme discret, se code en 200 lignes et suffit pour prouver une appartenance à un ensemble.
+- **« Le coût grandit avec l'anneau : est-ce un problème ? »** Il est linéaire (11 ms par membre). Pour de très grands ensembles, on passerait à des accréditations anonymes ou à des preuves logarithmiques (perspective du rapport).
+- **« Le portail peut-il relier deux preuves du même chercheur ? »** Non : chaque preuve est aléatoire et liée à un nonce différent.
 
 ---
 
@@ -624,37 +742,45 @@ Les diapositives sont présentées dans l'ordre. Chaque membre prend la parole p
 
 | Diapositives | Membre | Contenu |
 |---|---|---|
-| 1 à 4 | Membre 1 | titre, problème, avancement, architecture |
+| 1 à 4 | Membre 1 | titre, problème, bilan des 5 semaines, architecture |
 | 5 et 6 | Membre 2 | détection de contexte, trois politiques |
 | 7 | Membre 1 | ordonnanceur |
 | 8 | Membre 2 | réputation |
 | 9 | Membre 4 | contrôle du patient, break-glass |
 | 10 | Membre 3 | smart contracts |
-| 11 | Membre 4 | méthodologie |
-| 12 | Membre 2 | résultat E2 |
-| 13 et 14 | Membre 4 | résultats E3 et E1 |
-| 15 | Membre 4, puis Membre 3 | démo (`python demo.py`), puis `npx hardhat test` |
-| 16 | Membre 1 | équipe |
-| 17 | Membre 3 | suite du projet et questions |
+| 11 | Membre 4 | preuve à divulgation nulle |
+| 12 | Membre 1 | API REST et tableau de bord |
+| 13 | Membre 3 | pont et coût en gas |
+| 14 | Membre 4 | méthodologie |
+| 15 | Membre 2 | résultat E2 (byzantins) |
+| 16 et 17 | Membre 4 | résultats E3 et E1 |
+| 18 et 19 | Membre 2 | sensibilité, attaque lente |
+| 20 | Membre 4 | attaques santé |
+| 21 | Membres 4, 1, 3 | démo (voir `docs/demo_finale.md`) |
+| 22 | Membre 1 | équipe |
+| 23 | Membre 3 | conclusion et questions |
 
-Les notes de l'orateur de chaque diapositive contiennent le texte à dire.
+Fichier : `presentation/MedChain_Soutenance.pptx` (23 diapositives, environ 20 minutes avec la démo). Les notes de l'orateur de chaque diapositive contiennent le texte à dire.
 
 **Le rapport ([rapport/main.tex](rapport/main.tex)) :**
 
 | Section | Membre |
 |---|---|
 | Introduction, État de l'art, Conclusion | tous (relecture croisée) |
-| Modèle du système et de menace, Architecture | Membre 1 |
-| Consensus Médical Contextuel, Réputation | Membre 2 |
-| Smart contracts | Membre 3 |
-| Données, vie privée et consentement ; Méthodologie ; Résultats ; Discussion | Membre 4 |
+| Modèle du système et de menace, Architecture, API REST et tableau de bord | Membre 1 |
+| Consensus Médical Contextuel, Réputation, attaquant lent, sensibilité (E5, E6) | Membre 2 |
+| Smart contracts, coût en gas, pont MedChain–EVM | Membre 3 |
+| Données, vie privée et consentement ; preuve ZK ; Méthodologie ; Résultats ; Discussion | Membre 4 |
 
 **Commandes à connaître (tout le monde) :**
 ```bash
 cd node && python demo.py                          # démo des 11 scénarios
-cd node && python -m pytest -q                     # 28 tests Python
+cd node && python -m pytest -q                     # 48 tests Python
+cd node && python api.py                           # API + tableau de bord (port 8000)
 cd contracts && npx hardhat test                   # 18 tests Solidity
-cd node && python experiments/run_experiments.py   # relance E1 à E4
+cd contracts && npx hardhat node                   # nœud local pour le pont
+cd node && python bridge_demo.py                   # pont MedChain → contrats
+cd node && python experiments/run_experiments.py   # relance E1 à E8 (5 graines)
 ```
 
 ---

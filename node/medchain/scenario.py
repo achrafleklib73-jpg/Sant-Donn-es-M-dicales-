@@ -37,6 +37,7 @@ class World:
         self.record, self.payload = self.add(observation(f"Patient/{self.patient.id}", "2339-0", "Glucose", 1.1, "g/L"))
         self.genetic, _ = self.add(molecular_sequence(f"Patient/{self.patient.id}", "BRCA2", "c.5946delT"))
         self._bg = itertools.count(1)
+        self._consent = itertools.count(1)
 
     def add(self, resource):
         payload, sealed = self.gw.ingest(resource, self.patient.identity)
@@ -58,6 +59,18 @@ class World:
         if kind == "genetic":
             pl, _ = self.gw.ingest(molecular_sequence(f"Patient/{p.entity_id}", "TP53", "c.215C>G"), p)
             return mc.tx(self.doc, TxType.ADD_RECORD, pl)
+        if kind == "administrative":
+            # couverture sociale : donnée administrative (risque 0,15)
+            res = {"resourceType": "Coverage", "status": "active",
+                   "beneficiary": {"reference": f"Patient/{p.entity_id}"}, "payor": [{"display": "CNSS"}]}
+            pl, _ = self.gw.ingest(res, p)
+            return mc.tx(self.doc, TxType.ADD_RECORD, pl)
+        if kind == "consent":
+            # consentement de soins sur le dossier clinique (risque 0,51)
+            return mc.tx(self.patient, TxType.GRANT_CONSENT, {
+                "consent_id": f"wc-{next(self._consent)}", "grantee": self.other.id,
+                "record_ids": [self.record], "purpose": "CARE", "expires_at": mc.now + 3600,
+                "max_accesses": 1})
         if kind == "emergency":
             return mc.tx(self.other, TxType.BREAK_GLASS, {
                 "bg_id": f"bg-{next(self._bg)}", "record_id": self.record, "justification": "urgence vitale"})

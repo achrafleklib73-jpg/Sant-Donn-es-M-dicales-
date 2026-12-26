@@ -1,2 +1,4 @@
 cryptography>=42
 pytest>=8
+# optionnel : pont vers les smart contracts (bridge.py, bridge_demo.py)
+web3>=7

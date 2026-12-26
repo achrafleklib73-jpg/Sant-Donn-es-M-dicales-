@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MedChain : tableau de bord</title>
+<style>
+  :root {
+    --bg: #f4f7f7; --surface: #ffffff; --ink: #14302f; --muted: #5b7170; --line: #dfe7e6;
+    --teal: #0f766e; --teal-soft: #e3f2f0;
+    --urgence: #c2410c; --standard: #0f766e; --strict: #4338ca;
+    --ok: #15803d; --warn: #b45309; --bad: #b91c1c;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Segoe UI", Calibri, Arial, sans-serif; background: var(--bg); color: var(--ink); }
+  header { display: flex; align-items: center; justify-content: space-between; padding: 16px 28px;
+           background: var(--teal); color: #fff; }
+  header h1 { margin: 0; font-size: 22px; font-weight: 600; }
+  header .sub { font-size: 13px; opacity: .85; }
+  #status { font-size: 13px; padding: 4px 10px; border-radius: 12px; background: rgba(255,255,255,.18); }
+  main { padding: 20px 28px 40px; display: grid; gap: 18px; grid-template-columns: repeat(12, 1fr); }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; }
+  .card h2 { margin: 0 0 12px; font-size: 15px; font-weight: 600; }
+  .span-12 { grid-column: span 12; } .span-8 { grid-column: span 8; } .span-7 { grid-column: span 7; }
+  .span-5 { grid-column: span 5; } .span-4 { grid-column: span 4; }
+  @media (max-width: 1100px) { .span-8, .span-7, .span-5, .span-4 { grid-column: span 12; } }
+  .kpis { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; }
+  @media (max-width: 900px) { .kpis { grid-template-columns: repeat(3, 1fr); } }
+  .kpi { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+  .kpi .v { font-size: 26px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .kpi .l { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; font-weight: 600; color: var(--muted); border-bottom: 1px solid var(--line); padding: 6px 6px; }
+  td { border-bottom: 1px solid var(--line); padding: 6px 6px; vertical-align: middle; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .mono { font-family: Consolas, "Courier New", monospace; font-size: 12px; color: var(--muted); }
+  .chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+  .tag { font-size: 11px; padding: 2px 7px; border-radius: 10px; background: var(--teal-soft); color: var(--teal); }
+  .tag.bad { background: #fde8e8; color: var(--bad); } .tag.warn { background: #fdf0e1; color: var(--warn); }
+  .tag.ok { background: #e4f4e8; color: var(--ok); }
+  .meter { position: relative; height: 10px; background: #edf2f2; border-radius: 5px; width: 100%; min-width: 120px; }
+  .meter > span { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 5px; background: var(--teal); }
+  .meter > i { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--bad); }
+  .modes { display: flex; height: 26px; border-radius: 6px; overflow: hidden; gap: 2px; background: var(--surface); }
+  .modes div { min-width: 2px; }
+  .legend { display: flex; gap: 18px; margin-top: 10px; font-size: 13px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  button { font: inherit; font-size: 13px; padding: 7px 12px; border-radius: 7px; border: 1px solid var(--teal);
+           background: #fff; color: var(--teal); cursor: pointer; }
+  button:hover { background: var(--teal-soft); }
+  button.danger { border-color: var(--bad); color: var(--bad); }
+  button.danger:hover { background: #fde8e8; }
+  #log { margin-top: 12px; font-size: 12.5px; max-height: 190px; overflow: auto; background: #f7faf9;
+         border: 1px solid var(--line); border-radius: 7px; padding: 8px 10px; }
+  #log div { padding: 2px 0; border-bottom: 1px dashed var(--line); }
+  .muted { color: var(--muted); font-size: 12px; }
+  footer { padding: 0 28px 24px; color: var(--muted); font-size: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>MedChain : tableau de bord</h1>
+    <div class="sub">Consensus Médical Contextuel · réseau simulé d'établissements de santé</div>
+  </div>
+  <span id="status">connexion…</span>
+</header>
+
+<main>
+  <section class="span-12 kpis" id="kpis"></section>
+
+  <section class="card span-7">
+    <h2>Répartition des blocs par mode de consensus</h2>
+    <div class="modes" id="modes" role="img" aria-label="Répartition des blocs par mode"></div>
+    <div class="legend" id="modes-legend"></div>
+    <p class="muted" style="margin:10px 0 0">URGENCE : 4 établissements les plus fiables, 1 phase · STANDARD : PoA pondéré par la
+      réputation · STRICT : BFT 2 phases, 2/3 du poids et 2f+1 votes.</p>
+  </section>
+
+  <section class="card span-5">
+    <h2>Actions de démonstration</h2>
+    <div class="actions">
+      <button onclick="act('fhir-obs')">Ajouter une observation (FHIR)</button>
+      <button onclick="act('fhir-gen')">Ajouter une séquence génétique</button>
+      <button onclick="act('consent')">Consentement dr.b (soins)</button>
+      <button onclick="act('access')">Accès dr.b (soins)</button>
+      <button onclick="act('access-research')">Accès dr.b (recherche)</button>
+      <button onclick="act('read')">Lire le dossier (dr.b)</button>
+      <button class="danger" onclick="act('break-glass')">Break-glass (urgence)</button>
+      <button onclick="act('review')">Revue : abusif</button>
+      <button onclick="act('simulate')">Charge : 50 transactions</button>
+      <button onclick="act('integrity')">Vérifier l'intégrité</button>
+    </div>
+    <div id="log" aria-live="polite"><div class="muted" id="log-empty">Le résultat de chaque action (mode choisi, bloc, reçu) s'affiche ici.</div></div>
+  </section>
+
+  <section class="card span-7">
+    <h2>Réputation des établissements validateurs</h2>
+    <table>
+      <thead><tr><th>Établissement</th><th>Réputation <span class="muted">(trait rouge = seuil de quarantaine 0,35)</span></th>
+        <th class="num">Score</th><th class="num">Propositions</th><th>État</th></tr></thead>
+      <tbody id="rep"></tbody>
+    </table>
+  </section>
+
+  <section class="card span-5">
+    <h2>Derniers blocs</h2>
+    <table>
+      <thead><tr><th class="num">#</th><th>Mode</th><th>Proposeur</th><th class="num">Tx</th><th class="num">Votes</th><th>Hash</th></tr></thead>
+      <tbody id="blocks"></tbody>
+    </table>
+  </section>
+
+  <section class="card span-12">
+    <h2>Journal d'accès du patient <span class="mono" id="patient-id"></span></h2>
+    <table>
+      <thead><tr><th class="num">Bloc</th><th>Événement</th><th>Acteur</th><th>Dossier</th><th>Finalité</th><th>Décision</th><th>Niveau</th></tr></thead>
+      <tbody id="audit"></tbody>
+    </table>
+  </section>
+</main>
+<footer>Prototype pédagogique : données fictives, réseau simulé. Les données médicales restent chiffrées hors chaîne ; la chaîne ne contient que des empreintes.</footer>
+
+<script>
+const MODE_COLORS = { URGENCE: "var(--urgence)", STANDARD: "var(--standard)", STRICT: "var(--strict)" };
+const fmt = (x, d = 0) => x === null || x === undefined ? "—" :
+  Number(x).toLocaleString("fr-FR", { minimumFractionDigits: d, maximumFractionDigits: d });
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+let state = { patient: null, record: null, genetic: null, lastBg: null };
+
+async function api(path, body) {
+  const opt = body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {};
+  const r = await fetch(path, opt);
+  const data = await r.json();
+  if (!r.ok) throw new Error(data.error || r.statusText);
+  return data;
+}
+
+function log(msg, kind = "") {
+  const el = document.getElementById("log");
+  document.getElementById("log-empty")?.remove();
+  const line = document.createElement("div");
+  line.innerHTML = `<span class="tag ${kind}">${new Date().toLocaleTimeString("fr-FR")}</span> ${msg}`;
+  el.prepend(line);
+}
+
+function kpi(label, value) { return `<div class="kpi"><div class="v">${value}</div><div class="l">${label}</div></div>`; }
+
+function chip(mode) {
+  return `<span class="chip"><span class="dot" style="background:${MODE_COLORS[mode] || "#888"}"></span>${esc(mode)}</span>`;
+}
+
+async function refresh() {
+  try {
+    const [m, rep, blocks, actors] = await Promise.all([
+      api("/api/metrics"), api("/api/reputation"), api("/api/chain?limit=12"), api("/api/actors")]);
+    if (!state.patient) {
+      state.patient = actors.find(a => a.role === "PATIENT").id;
+      const recs = await api("/api/records");
+      state.record = recs.find(r => r.data_type === "CLINICAL").record_id;
+      state.genetic = recs.find(r => r.data_type === "GENETIC").record_id;
+    }
+    document.getElementById("status").textContent = `bloc #${m.height} · horloge ${fmt(m.sim_clock_s, 1)} s`;
+    document.getElementById("kpis").innerHTML =
+      kpi("blocs finalisés", fmt(m.blocks)) + kpi("transactions finalisées", fmt(m.tx_finalized)) +
+      kpi("taux de finalité", m.finality_rate === null ? "—" : fmt(100 * m.finality_rate, 1) + " %") +
+      kpi("latence moyenne", m.avg_latency_ms === null ? "—" : fmt(m.avg_latency_ms) + " ms") +
+      kpi("violations de sûreté", fmt(m.safety_violations)) +
+      kpi("rejets à l'admission", fmt(m.admission_rejects));
+
+    const modes = m.blocks_by_mode, total = Object.values(modes).reduce((a, b) => a + b, 0) || 1;
+    document.getElementById("modes").innerHTML = Object.entries(modes)
+      .filter(([, n]) => n > 0)
+      .map(([k, n]) => `<div title="${k} : ${n} blocs" style="flex:${n};background:${MODE_COLORS[k]}"></div>`).join("");
+    document.getElementById("modes-legend").innerHTML = Object.entries(modes)
+      .map(([k, n]) => `${chip(k)} <span>${fmt(n)} blocs (${fmt(100 * n / total)} %)</span>`).join("");
+
+    document.getElementById("rep").innerHTML = rep.map(r => {
+      const etat = r.jailed ? '<span class="tag bad">quarantaine</span>'
+        : r.behavior === "HONEST" ? '<span class="tag ok">actif</span>' : '<span class="tag warn">actif</span>';
+      const who = r.behavior === "HONEST" ? "" : ` <span class="muted">(${r.behavior === "BYZANTINE" ? "malveillant simulé" : esc(r.behavior)})</span>`;
+      return `<tr><td>${esc(r.node)}${who}</td>
+        <td><div class="meter" title="score ${fmt(r.score, 3)}"><span style="width:${100 * r.score}%;${r.jailed ? "background:var(--bad)" : ""}"></span><i style="left:35%"></i></div></td>
+        <td class="num">${fmt(r.score, 2)}</td><td class="num">${fmt(r.proposals)}</td><td>${etat}</td></tr>`;
+    }).join("");
+
+    document.getElementById("blocks").innerHTML = blocks.map(b =>
+      `<tr><td class="num">${b.height}</td><td>${b.mode === "GENESIS" ? "genèse" : chip(b.mode)}</td><td>${esc(b.proposer)}</td>
+       <td class="num">${b.n_txs}</td><td class="num">${b.votes}</td><td class="mono">${b.hash.slice(0, 12)}…</td></tr>`).join("");
+
+    document.getElementById("patient-id").textContent = state.patient;
+    const audit = await api(`/api/audit/${state.patient}`);
+    document.getElementById("audit").innerHTML = audit.slice(0, 14).map(e => {
+      const lvl = e.level === "CRITICAL" ? "bad" : e.level === "WARNING" ? "warn" : "ok";
+      return `<tr><td class="num">${e.height}</td><td>${esc(e.event)}</td><td>${esc(e.actor)}</td>
+        <td class="mono">${esc(e.record)}</td><td>${esc(e.purpose || "")}</td><td>${esc(e.decision || "")}</td>
+        <td><span class="tag ${lvl}">${esc(e.level)}</span></td></tr>`;
+    }).join("");
+  } catch (e) {
+    document.getElementById("status").textContent = "API injoignable";
+  }
+}
+
+function describe(r) {
+  const rc = r.receipt ? `${r.receipt.ok ? "OK" : "ÉCHEC"} : ${esc(r.receipt.detail)}` : "";
+  return `${esc(r.type)} → mode <b>${esc(r.context.mode)}</b> (risque ${fmt(r.context.risk, 2)}, ${esc(r.context.rule)}), ` +
+         `bloc #${r.block.height}, ${fmt(r.block.latency_ms)} ms · ${rc}`;
+}
+
+async function act(what) {
+  try {
+    let r;
+    const ref = `Patient/${state.patient}`;
+    switch (what) {
+      case "fhir-obs":
+        r = await api("/api/fhir", { resource: { resourceType: "Observation", status: "final", subject: { reference: ref },
+          code: { coding: [{ system: "http://loinc.org", code: "8480-6", display: "Pression systolique" }] },
+          valueQuantity: { value: 128, unit: "mmHg" } } });
+        log(`${describe(r)} · ${esc(r.record_id)}`, "ok"); break;
+      case "fhir-gen":
+        r = await api("/api/fhir", { resource: { resourceType: "MolecularSequence", patient: { reference: ref }, type: "dna",
+          variant: [{ gene: "BRCA1", observedAllele: "c.68_69delAG" }] } });
+        log(`${describe(r)} · ${esc(r.record_id)}`, "ok"); break;
+      case "consent":
+        r = await api("/api/consent", { grantee: "dr.b", record_id: state.record, purpose: "CARE", ttl_s: 3600, max_accesses: 2 });
+        log(`${describe(r)} · ${esc(r.consent_id)}`, "ok"); break;
+      case "access":
+        r = await api("/api/access", { requester: "dr.b", record_id: state.record, purpose: "CARE" });
+        log(describe(r), r.receipt.detail === "GRANTED" ? "ok" : "warn"); break;
+      case "access-research":
+        r = await api("/api/access", { requester: "dr.b", record_id: state.record, purpose: "RESEARCH" });
+        log(describe(r), r.receipt.detail === "GRANTED" ? "ok" : "warn"); break;
+      case "read":
+        r = await api(`/api/records/${state.record}/read`, { requester: "dr.b" });
+        log(`dr.b déchiffre : ${esc(JSON.stringify(r.resource.code?.coding?.[0]?.display || r.resource.resourceType))} = ` +
+            `${esc(r.resource.valueQuantity?.value)} ${esc(r.resource.valueQuantity?.unit)}`, "ok"); break;
+      case "break-glass":
+        r = await api("/api/break-glass", { requester: "dr.b", record_id: state.record, justification: "patient inconscient, SAU" });
+        state.lastBg = r.bg_id;
+        log(`${describe(r)} · notifiés : ${r.notifications.map(n => esc(n.to)).join(", ")}`, "bad"); break;
+      case "review":
+        if (!state.lastBg) { log("aucun break-glass à revoir : déclenchez-en un d'abord", "warn"); return; }
+        r = await api("/api/review", { bg_id: state.lastBg, verdict: "ABUSIVE" });
+        log(describe(r), "warn"); state.lastBg = null; break;
+      case "simulate":
+        r = await api("/api/simulate", { n: 50 });
+        log(`50 transactions mixtes traitées · TPS ${fmt(r.metrics.tps)} · finalité ${fmt(100 * r.metrics.finality_rate, 1)} %`, "ok"); break;
+      case "integrity":
+        r = await api("/api/integrity");
+        log(`chaîne ${r.chain_ok ? "intègre" : "CORROMPUE au bloc " + r.first_bad_block} (${r.blocks} blocs) · ` +
+            `${r.offchain.checked} fichiers hors chaîne vérifiés, ${r.offchain.corrupted.length} altéré(s)`, r.chain_ok ? "ok" : "bad"); break;
+    }
+  } catch (e) {
+    log(esc(e.message), "bad");
+  }
+  refresh();
+}
+
+refresh();
+setInterval(refresh, 2000);
+</script>
+</body>
+</html>

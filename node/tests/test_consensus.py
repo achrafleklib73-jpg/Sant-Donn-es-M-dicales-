@@ -98,3 +98,35 @@ def test_variation_dynamique_des_validateurs():
 def test_mode_non_adaptatif_baseline():
     w = World(n_validators=7, adaptive=False, seed=9)
     assert {r.mode for r in w.mc.results} == {"STRICT"}
+
+
+def _drive(w, n):
+    for _ in range(n):
+        w.mc.submit(w.make_tx("clinical"))
+        w.mc.step()
+
+
+def test_attaque_lente_une_triche_sur_dix_detectee():
+    w = World(n_validators=10, slow_byzantine=1, cheat_every=10, seed=5)
+    _drive(w, 120)
+    atk = [n for n, x in w.mc.nodes.items() if x.behavior == Behavior.SLOW_BYZANTINE][0]
+    assert w.mc.nodes[atk].lies >= 3
+    assert any(j["node"] == atk for j in w.mc.rep.jail_log)          # mis en quarantaine
+    assert w.mc.metrics()["safety_violations"] == 0
+
+
+def test_attaque_tres_lente_non_detectee_mais_poids_reduit():
+    w = World(n_validators=10, slow_byzantine=1, cheat_every=50, seed=5)
+    _drive(w, 200)
+    atk = [n for n, x in w.mc.nodes.items() if x.behavior == Behavior.SLOW_BYZANTINE][0]
+    honest = [w.mc.rep.score(n) for n, x in w.mc.nodes.items() if x.behavior == Behavior.HONEST]
+    assert w.mc.rep.score(atk) < min(honest)                          # influence réduite
+    assert w.mc.metrics()["safety_violations"] == 0
+
+
+def test_noeud_instable_honnete_non_mis_en_quarantaine():
+    w = World(n_validators=10, flaky=1, flaky_drop=0.3, seed=6)
+    _drive(w, 100)
+    flaky = [n for n, x in w.mc.nodes.items() if x.behavior == Behavior.FLAKY][0]
+    assert not any(j["node"] == flaky for j in w.mc.rep.jail_log)     # pas de faux positif
+    assert w.mc.metrics()["finality_rate"] == 1.0

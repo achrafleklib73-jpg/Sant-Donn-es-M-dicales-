@@ -1,0 +1,12 @@
+Rejeu d'une transaction déjà finalisée & 20/20 & nonce déjà consommé (contrôle d'admission) \\
+Double soumission (transaction en attente) & 20/20 & (émetteur, nonce) déjà dans le mempool \\
+Usurpation d'identité (révoquer au nom du patient) & 20/20 & clé publique $\neq$ clé enregistrée de l'émetteur \\
+Modification d'une transaction signée & 20/20 & signature Ed25519 invalide \\
+Accès sans consentement répétés & 20/20 & refusés et journalisés (20 entrées WARNING) ; réputation CHU-Casablanca 0,97 $\rightarrow$ 0,20 (quarantaine) \\
+Break-glass abusif répété & 2/4 & 2 revues « abusif » $\rightarrow$ droit suspendu ; réputation CHU-Rabat 0,99 $\rightarrow$ 0,46 \\
+ZKP : preuve rejouée (même défi) & 20/20 & défi à usage unique (20/20 preuves honnêtes acceptées) \\
+ZKP : preuve forgée sans secret & 20/20 & équation de vérification Fiat-Shamir \\
+ZKP : preuve après révocation & 20/20 & consentement retiré de l'ensemble d'anonymat \\
+Rejeu inséré dans un bloc par un proposeur & 3/3 & bloc rejeté par les validateurs honnêtes, 3 proposeur(s) en quarantaine \\
+Sûreté globale pendant les attaques & 52/52 & blocs sans violation de sûreté \\
+\bottomrule

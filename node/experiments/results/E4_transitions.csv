@@ -1,5 +1,5 @@
-phase,tx,finalized,tps,lat_moy_ms,lat_p95_ms,lat_urgence_ms,lat_clinique_ms,lat_genetique_ms,taux_finalite_blocs,blocs_rejetes,violations_surete,msgs_par_tx,equite_jain,quarantaines,detection_ms_moy,validateurs
-routine,100,100,76.5,99.1,132.6,,99.1,,1.0,0,0,2.7,0.716,0,,8
-rafale urgences,50,50,76.3,96.4,121.7,96.4,,,1.0,0,0,1.2,0.629,0,,8
-rafale génétique,100,100,74.4,154.9,197.5,,,154.9,1.0,0,0,15.5,0.747,0,,8
-retour routine,100,100,75.9,102.2,129.1,,102.2,,1.0,0,0,2.7,0.837,0,,8
+phase,tx,tx_sd,finalized,finalized_sd,tps,tps_sd,lat_moy_ms,lat_moy_ms_sd,lat_p95_ms,lat_p95_ms_sd,lat_clinique_ms,lat_clinique_ms_sd,part_strict,part_strict_sd,taux_finalite_blocs,taux_finalite_blocs_sd,blocs_rejetes,blocs_rejetes_sd,violations_surete,violations_surete_sd,msgs_par_tx,msgs_par_tx_sd,msgs_bloc_urgence,equite_jain,equite_jain_sd,quarantaines,quarantaines_sd,detection_ms_moy,validateurs,validateurs_sd,graines,lat_urgence_ms,lat_urgence_ms_sd,msgs_bloc_urgence_sd,lat_genetique_ms,lat_genetique_ms_sd
+routine,100,0.0,100,0.0,82.9,8.6,101.4,4.3,132.5,2.6,101.4,4.3,0.0,0.0,1.0,0.0,0,0.0,0,0.0,2.54,0.219,,0.674,0.09,0,0.0,,8,0.0,5,,,,,
+rafale urgences,50,0.0,50,0.0,79.7,8.7,94.7,3.1,122.0,1.7,,,0.0,0.0,1.0,0.0,0,0.0,0,0.0,1.18,0.084,6,0.76,0.063,0,0.0,,8,0.0,5,94.7,3.1,0.0,,
+rafale génétique,100,0.0,100,0.0,78.9,6.6,152.2,2.3,195.0,3.2,,,1.0,0.0,1.0,0.0,0,0.0,0,0.0,14.8,1.1,,0.838,0.045,0,0.0,,8,0.0,5,,,,152.2,2.3
+retour routine,100,0.0,100,0.0,83.2,7.8,102.8,1.9,131.5,2.9,102.8,1.9,0.0,0.0,1.0,0.0,0,0.0,0,0.0,2.46,0.251,,0.894,0.028,0,0.0,,8,0.0,5,,,,,

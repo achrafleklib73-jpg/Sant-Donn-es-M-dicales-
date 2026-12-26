@@ -36,7 +36,7 @@
 \pagestyle{fancy}
 \fancyhf{}
 \fancyhead[L]{\small\color{mcgray} MedChain -- Consensus Médical Contextuel}
-\fancyhead[R]{\small\color{mcgray} Rapport d'avancement}
+\fancyhead[R]{\small\color{mcgray} Rapport final}
 \fancyfoot[C]{\small\thepage}
 \renewcommand{\headrulewidth}{0.3pt}
 
@@ -64,9 +64,9 @@
   \vspace{0.3cm}
   {\color{mcgray} Responsable d'architecture : Membre 1 \quad·\quad Responsable d'expérimentation : Membre 4\par}
   \vfill
-  {\large Rapport d'avancement -- version du 25 décembre 2026\par}
+  {\large Rapport final -- 8 janvier 2027\par}
   \vspace{0.2cm}
-  {\color{mcgray} Travaux couverts : 4 -- 24 décembre 2026 \quad·\quad Rendu final : 8 janvier 2027\par}
+  {\color{mcgray} Travaux couverts : 4 décembre 2026 -- 8 janvier 2027\par}
 \end{titlepage}
 
 % ------------------------------------------------------------------ résumé
@@ -85,14 +85,20 @@ réputation multi-critères, fondé sur des fautes \emph{prouvées} par des vote
 quarantaine les établissements malveillants. Le patient contrôle ses données par des consentements
 granulaires et révocables, matérialisés par des jetons ERC-20, ses dossiers étant des jetons ERC-721
 non transférables ; un mécanisme de \emph{break-glass} garantit l'accès d'urgence avec audit renforcé
-a posteriori. Nos premières expériences (10 validateurs, temps simulé) montrent que la réputation
-maintient 100\,\% de blocs finalisés avec 33\,\% de validateurs byzantins (contre 63,5\,\% sans elle),
-détecte un nœud malveillant en 0 à 1 tour, et que le mode adaptatif réduit la latence des urgences de
-15 à 19\,\% et le coût de communication de 36 à 51\,\% par rapport à une validation BFT systématique.
+a posteriori. Une preuve à divulgation nulle de connaissance (preuve de Schnorr en anneau) permet à
+un chercheur de prouver qu'il détient un consentement valide sans révéler ni le patient ni le dossier.
+Le prototype est complété par une API REST d'intégration hospitalière (simulation HL7/FHIR), un tableau
+de bord web et un pont web3.py qui rejoue chaque opération sur les contrats Solidity. Notre campagne
+expérimentale (5 graines par configuration, temps simulé) montre que la réputation maintient plus de
+99\,\% de blocs finalisés avec 33\,\% de validateurs byzantins (contre 70\,\% sans elle) et isole un
+nœud malveillant en 0 à 1 tour, sans aucune violation de sûreté. Le mode adaptatif réduit la latence des
+urgences de 19 à 22\,\% et le coût de communication de 39 à 52\,\% par rapport à une validation BFT
+systématique. Une étude de sensibilité justifie les seuils retenus, et un attaquant \og lent \fg{} qui
+ne triche qu'une fois sur 20 est encore détecté.
 \end{abstract}
 
 \noindent\textbf{Mots-clés :} blockchain permissionnée, consensus adaptatif, réputation, données de
-santé, consentement dynamique, break-glass, ERC-721, ERC-20.
+santé, consentement dynamique, break-glass, preuve à divulgation nulle, ERC-721, ERC-20.
 
 \tableofcontents
 \newpage
@@ -139,9 +145,15 @@ tout en donnant au patient un contrôle effectif sur ses données ?}
   \item Un \textbf{modèle de consentement dynamique} et un \textbf{break-glass audité}, implémentés
         à la fois dans la machine à états de la chaîne et dans des smart contracts ERC-721/ERC-20
         (sections~\ref{sec:data} et~\ref{sec:sc}).
-  \item Une \textbf{évaluation expérimentale reproductible} : charge progressive, nœuds byzantins et
-        en panne (10/20/33\,\%), comparaison adaptatif / modes fixes, transitions et variation du nombre
-        de validateurs (sections~\ref{sec:method} et~\ref{sec:results}).
+  \item Une \textbf{preuve à divulgation nulle de détention de consentement}, qui permet un accès
+        anonyme aux données de recherche, avec anti-rejeu et révocation immédiate (section~\ref{sec:zkp}).
+  \item Un \textbf{prototype intégré} : API REST, tableau de bord web et pont vers les contrats
+        Solidity, dont la cohérence des décisions est vérifiée automatiquement
+        (sections~\ref{sec:integration} et~\ref{sec:sc}).
+  \item Une \textbf{évaluation expérimentale reproductible} sur 5 graines : charge progressive, nœuds
+        byzantins et en panne (10/20/33\,\%), comparaison adaptatif / modes fixes, transitions, étude de
+        sensibilité des paramètres, attaque de réputation lente et attaques du domaine santé
+        (sections~\ref{sec:method} et~\ref{sec:results}).
 \end{enumerate}
 
 % =================================================================== 2
@@ -248,11 +260,14 @@ isolée, il pourra être remplacé par un transport réel sans modifier le conse
   \node[lab] at (-7.5,3.0) {Consensus};
   \node[lab] at (-7.5,1.5) {Réseau};
   \node[lab] at (-7.5,0.0) {Stockage};
-  \node[box, minimum width=3.1cm] at (-3.0,6.0) {Passerelle FHIR\\ \texttt{fhir.py}};
-  \node[box, minimum width=3.1cm] at (0.6,6.0) {Portefeuille patient\\ (clés)};
-  \node[box, minimum width=3.1cm] at (4.5,6.0) {Identités, pseudonymes\\ \texttt{identity.py}};
-  \node[box, minimum width=4.6cm] at (-1.8,4.5) {Machine à états : consentements,\\ break-glass, journal -- \texttt{execution.py}};
-  \node[box, minimum width=4.4cm] at (3.5,4.5) {Smart contracts Solidity\\ ERC-721 · ERC-20 · audit};
+  \node[box, font=\scriptsize, minimum width=2.6cm] at (-3.85,6.0) {API REST et\\ tableau de bord\\ \texttt{api.py}};
+  \node[box, font=\scriptsize, minimum width=2.6cm] at (-0.9,6.0) {Passerelle FHIR\\ \texttt{fhir.py}};
+  \node[box, font=\scriptsize, minimum width=2.6cm] at (2.05,6.0) {Identités, portefeuille\\ \texttt{identity.py}};
+  \node[box, font=\scriptsize, minimum width=2.6cm] at (5.0,6.0) {Preuve ZK\\ \texttt{zkp.py}};
+  \node[box, minimum width=4.6cm] at (-2.9,4.5) {Machine à états : consentements,\\ break-glass, journal -- \texttt{execution.py}};
+  \node[box, minimum width=2.0cm] (pont) at (1.35,4.5) {Pont web3\\ \texttt{bridge.py}};
+  \node[box, minimum width=2.8cm] (sc) at (4.65,4.5) {Contrats Solidity\\ ERC-721 · ERC-20};
+  \draw[->, mcteal, thick] (pont.east) -- (sc.west);
   \node[box, minimum width=2.5cm] at (-3.4,3.0) {Contexte\\ \texttt{context.py}};
   \node[box, minimum width=2.5cm] at (-0.6,3.0) {Ordonnanceur\\ \texttt{simulation.py}};
   \node[box, minimum width=2.5cm] at (2.2,3.0) {Moteur CMC\\ \texttt{consensus/}};
@@ -262,7 +277,8 @@ isolée, il pourra être remplacé par un transport réel sans modifier le conse
   \node[box, minimum width=4.2cm] at (-1.6,0.0) {Chaîne + Merkle\\ \texttt{core/}};
   \node[box, minimum width=4.0cm] at (3.2,0.0) {Off-chain chiffré (CID)\\ \texttt{storage.py}};
 \end{tikzpicture}
-\caption{Architecture en couches de MedChain (diagramme de composants).}
+\caption{Architecture en couches de MedChain (diagramme de composants). La flèche indique le relais
+des opérations finalisées vers l'EVM.}
 \label{fig:archi}
 \end{figure}
 
@@ -280,8 +296,57 @@ isolée, il pourra être remplacé par un transport réel sans modifier le conse
     consentements, break-glass, journal d'audit. Comme sur Ethereum, une transaction valide sur le plan
     cryptographique mais refusée par les règles métier est incluse avec un reçu d'échec.
   \item[Application.] Passerelle FHIR simulée, portefeuille patient (seul détenteur des clés de
-    données), gestion des identités pseudonymes.
+    données), gestion des identités pseudonymes, preuves à divulgation nulle, API REST et tableau de
+    bord, pont vers les contrats.
 \end{description}
+
+\paragraph{Contrôle d'admission.}
+Avant d'entrer dans le mempool, chaque transaction subit les mêmes contrôles objectifs que ceux des
+validateurs : signature Ed25519, nonce non consommé, clé publique conforme à l'identité enregistrée,
+absence de doublon déjà en attente. Une transaction rejouée, usurpée ou modifiée après signature est
+donc refusée à l'entrée. Sans ce contrôle, un proposeur honnête pourrait inclure par erreur une
+transaction rejouée par un tiers et serait sanctionné pour bloc invalide.
+
+\subsection{Intégration : API REST et tableau de bord}
+\label{sec:integration}
+Le module \texttt{api.py} expose MedChain par une API REST JSON (bibliothèque standard Python, sans
+dépendance). Elle simule l'intégration d'un système d'information hospitalier : une ressource HL7 FHIR
+envoyée sur \texttt{POST /api/fhir} est chiffrée côté client, déposée hors chaîne, puis inscrite par
+une transaction \texttt{ADD\_RECORD} dont le mode de consensus est choisi automatiquement.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\linewidth}{@{}llX@{}}
+\toprule
+Méthode & Route & Rôle \\
+\midrule
+GET & \texttt{/api/metrics}, \texttt{/api/chain}, \texttt{/api/chain/\{h\}} & métriques, derniers blocs, bloc complet \\
+GET & \texttt{/api/reputation} & score, état et quarantaine de chaque validateur \\
+GET & \texttt{/api/audit/\{patient\}} & journal d'accès consultable par le patient \\
+GET & \texttt{/api/integrity} & vérification de la chaîne et des fichiers hors chaîne \\
+POST & \texttt{/api/fhir} & ajout d'une ressource FHIR (chiffrement côté client) \\
+POST & \texttt{/api/consent}, \texttt{/api/revoke} & consentement granulaire, révocation \\
+POST & \texttt{/api/access}, \texttt{/api/records/\{id\}/read} & demande d'accès, déchiffrement conditionnel \\
+POST & \texttt{/api/break-glass}, \texttt{/api/review} & accès d'urgence, revue a posteriori \\
+\bottomrule
+\end{tabularx}
+\caption{Principales routes de l'API REST. Les erreurs renvoient un code HTTP explicite (400, 403,
+404, 409 pour un refus à l'admission).}
+\end{table}
+
+Le tableau de bord (figure~\ref{fig:dashboard}) interroge l'API toutes les deux secondes. Il affiche les
+indicateurs globaux, la répartition des blocs par mode, la réputation de chaque établissement avec le
+seuil de quarantaine, les derniers blocs et le journal du patient. Des boutons déclenchent les scénarios
+de démonstration : ajout FHIR, consentement, accès, break-glass, revue, charge.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\linewidth]{figures/dashboard.png}
+\caption{Tableau de bord web de MedChain après une charge de 120 transactions : l'établissement
+malveillant simulé est en quarantaine, aucune violation de sûreté.}
+\label{fig:dashboard}
+\end{figure}
 
 % =================================================================== 5
 \section{Le Consensus Médical Contextuel}
@@ -449,6 +514,18 @@ baisser la réputation d'un autre par simple dénonciation (\emph{bad-mouthing})
 certifiées du réseau permissionné limitent les attaques Sybil, et la confiance initiale réduite des
 nouveaux venus limite l'impact d'identités fraîchement créées.
 
+\paragraph{Attaquant lent.}
+Un attaquant peut tenter de rester sous le seuil de détection en ne trichant qu'une fois sur $k$ votes.
+Entre deux fautes, ses incidents décroissent d'un facteur $0{,}97^k$ ; en régime permanent, juste après
+une faute, ils valent environ
+\begin{equation}
+  \iota^\star(k) \approx \frac{0{,}25}{1-0{,}97^{k}} .
+\end{equation}
+Pour $k=10$, $\iota^\star \approx 0{,}95$ : le score s'effondre et le nœud finit en quarantaine. Pour
+$k=50$, $\iota^\star \approx 0{,}32$ : le nœud n'est plus isolé, mais son poids reste réduit d'environ
+20\,\%, et un vote isolé contraire à une majorité honnête n'a aucun effet sur la finalisation. Le
+paragraphe~\ref{sec:e6} le confirme expérimentalement.
+
 % =================================================================== 7
 \section{Données, vie privée et consentement}
 \label{sec:data}
@@ -488,6 +565,56 @@ Toute demande d'accès, accordée ou refusée, produit une entrée immuable que 
 Aucune donnée clinique n'est stockée on-chain. Le droit à l'effacement est mis en œuvre par
 \emph{crypto-effacement} : le patient détruit son jeton ERC-721 et la clé de données, ce qui rend le
 chiffré off-chain inexploitable, tandis que l'historique d'accès, obligation légale, est conservé.
+
+% =================================================================== 7 bis
+\section{Preuve à divulgation nulle de détention de consentement}
+\label{sec:zkp}
+
+\paragraph{Besoin.}
+Un portail de données de recherche (ou un assureur, un registre épidémiologique) doit vérifier qu'un
+demandeur détient un consentement valide pour une finalité donnée. Avec une vérification classique, il
+apprendrait \emph{quel} patient et \emph{quel} dossier sont concernés. Nous voulons qu'il apprenne
+uniquement : « il existe un consentement valide pour cette finalité, et le demandeur en est le
+destinataire ».
+
+\paragraph{Protocole.}
+Nous utilisons une preuve de connaissance de Schnorr~\cite{schnorr} composée en \og OU \fg{} (technique de
+Cramer, Damgård et Schoenmakers~\cite{cds}), rendue non interactive par l'heuristique de
+Fiat-Shamir~\cite{fiatshamir}. Le groupe est le sous-groupe d'ordre premier $q$ (256 bits) de
+$\mathbb{Z}_p^*$, avec $p$ premier de 2048 bits et $g$ d'ordre $q$.
+\begin{enumerate}
+  \item Avant le consentement, le destinataire tire un secret $x \in \mathbb{Z}_q$ et transmet
+        $Y = g^x$ au patient, qui l'inscrit dans sa transaction \texttt{GRANT\_CONSENT}. La machine à états
+        vérifie que $Y$ appartient bien au sous-groupe ($Y^q = 1$).
+  \item L'\emph{ensemble d'anonymat} $\mathcal{R} = (Y_1,\dots,Y_n)$ regroupe les clés de tous les
+        consentements valides (non révoqués, non expirés, non épuisés) pour la finalité. Chacun le
+        recalcule depuis l'état de la chaîne.
+  \item Le vérificateur envoie un défi frais $\nu$. Le demandeur, qui connaît $x_k$ tel que
+        $Y_k = g^{x_k}$, simule les autres branches : pour $i \ne k$, il tire $c_i, s_i$ au hasard et pose
+        $t_i = g^{s_i} Y_i^{c_i}$. Pour sa branche, il tire $r$ et pose $t_k = g^r$. Il calcule
+        $c = H(\nu \,\|\, \mathcal{R} \,\|\, t_1,\dots,t_n)$, puis $c_k = c - \sum_{i\ne k} c_i$ et
+        $s_k = r - c_k x_k \pmod q$.
+  \item La preuve est $(c_i, s_i)_{i=1..n}$. Le vérificateur recalcule $t_i = g^{s_i} Y_i^{c_i}$ et
+        accepte si et seulement si
+        \begin{equation}
+          \sum_{i=1}^{n} c_i \equiv H\big(\nu \,\|\, \mathcal{R} \,\|\, t_1,\dots,t_n\big) \pmod q .
+        \end{equation}
+\end{enumerate}
+
+\paragraph{Propriétés.}
+\begin{itemize}
+  \item \emph{Complétude} : un détenteur honnête est toujours accepté.
+  \item \emph{Robustesse} : sans connaître l'un des $x_i$, produire une preuve valide revient à
+        résoudre un logarithme discret.
+  \item \emph{Divulgation nulle} : toutes les branches ont la même distribution ; la preuve ne
+        révèle pas l'indice $k$, donc ni le patient ni le dossier.
+  \item \emph{Anti-rejeu} : la preuve est liée au défi $\nu$, à usage unique.
+  \item \emph{Révocation immédiate} : un consentement révoqué sort de $\mathcal{R}$, et une preuve
+        construite sur l'ancien ensemble n'est plus vérifiable.
+\end{itemize}
+La taille de la preuve et son coût croissent linéairement avec $n$ (section~\ref{sec:e8}). Limite
+assumée : une preuve anonyme ne décrémente pas le compteur d'accès du consentement, car cela révélerait
+lequel est utilisé ; un mécanisme de nullifiant serait nécessaire.
 
 % =================================================================== 8
 \section{Smart contracts}
@@ -533,6 +660,47 @@ Les rôles (établissement, praticien, chercheur, auditeur) sont gérés on-chai
   \item l'écriture du journal réservée au \texttt{ConsentManager}.
 \end{itemize}
 
+\subsection{Coût en gas}
+Le tableau~\ref{tab:gas} donne le coût de chaque opération, mesuré par \texttt{hardhat-gas-reporter}
+pendant l'exécution des 18 tests (compilateur optimisé, 200 exécutions). L'estimation en euros suppose
+un prix du gas de 10\,gwei et 1\,ETH $=$ 3\,000\,€ ; elle n'est qu'indicative.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{@{}llrrrrr@{}}
+\toprule
+Contrat & Fonction & Gas moyen & Min & Max & Appels & Coût (€) \\
+\midrule
+\input{tables/tab_gas.tex}
+\end{tabular}
+\caption{Coût des opérations des contrats. Déploiement de la suite complète : environ 6,1\,Mgas.}
+\label{tab:gas}
+\end{table}
+
+Un consentement coûte environ 333\,000 gas, car il frappe des jetons ERC-20, écrit l'état du
+consentement et ajoute une entrée au journal d'audit. Un accès coûte environ 160\,000 gas, qu'il soit
+accordé ou refusé : le refus est délibérément journalisé. À ce prix, faire passer tout le trafic
+médical sur un réseau public serait trop coûteux. C'est ce qui justifie l'architecture hybride : la
+chaîne permissionnée MedChain porte le trafic opérationnel, et l'EVM sert de couche d'ancrage publique
+et vérifiable, éventuellement sur un réseau de seconde couche bien moins cher.
+
+\subsection{Pont MedChain -- EVM}
+Le module \texttt{bridge.py} (web3.py) déploie les quatre contrats sur un nœud EVM et rejoue chaque
+transaction finalisée par MedChain :
+\begin{itemize}
+  \item \texttt{ADD\_RECORD} devient \texttt{mintRecord}, signé par l'établissement de l'auteur ;
+  \item \texttt{GRANT\_CONSENT} devient \texttt{grantConsent}, signé localement par le compte du patient ;
+  \item \texttt{ACCESS\_REQUEST}, \texttt{REVOKE\_CONSENT}, \texttt{BREAK\_GLASS} et
+        \texttt{REVIEW\_BREAK\_GLASS} deviennent les appels correspondants du \texttt{ConsentManager}.
+\end{itemize}
+Chaque identité MedChain reçoit un compte Ethereum déterministe, financé et doté du rôle
+\texttt{AccessControl} correspondant à son rôle. Le pont compare ensuite les décisions des deux couches.
+Sur un scénario de 17 opérations (consentements, accès accordés et refusés pour finalité, épuisement
+et révocation, deux break-glass dont un jugé abusif), les \textbf{décisions sont identiques dans
+17 cas sur 17}. Les empreintes inscrites dans les jetons ERC-721 correspondent à celles de la chaîne
+MedChain (2 sur 2), et l'accès du praticien est bien fermé on-chain après révocation.
+
 % =================================================================== 9
 \section{Méthodologie expérimentale}
 \label{sec:method}
@@ -544,16 +712,26 @@ validation d'un bloc est mesuré, puis ajouté aux latences réseau simulées. L
 d'une transaction est mesurée de son arrivée à la finalisation de son bloc.
 
 \paragraph{Charge.}
-Les transactions arrivent selon un processus de Poisson de taux $\lambda$ (tx/s). Le mélange est de
-80\,\% de dossiers cliniques (\mode{Standard}), 15\,\% de séquences génétiques (\mode{Strict}) et 5\,\%
-de break-glass (\mode{Urgence}). Chaque mesure couvre au moins 400 transactions et 3\,s simulées. Les
-blocs contiennent au plus 50 transactions.
+Les transactions arrivent selon un processus de Poisson de taux $\lambda$ (tx/s). Le mélange de base
+est de 80\,\% de dossiers cliniques (\mode{Standard}), 15\,\% de séquences génétiques (\mode{Strict})
+et 5\,\% de break-glass (\mode{Urgence}). Chaque mesure couvre au moins 400 transactions et 3\,s
+simulées. Les blocs contiennent au plus 50 transactions.
 
-\paragraph{Fautes.}
-Les nœuds \emph{crash} ne répondent plus. Les nœuds \emph{byzantins} falsifient le contenu d'une
-transaction lorsqu'ils proposent, et votent à l'inverse de la validité objective du bloc. Les
-proportions testées sont de 10, 20 et 33\,\% sur 10 validateurs. Chaque configuration est évaluée avec
-et sans réputation (poids uniformes, sans quarantaine).
+\paragraph{Comportements des nœuds.}
+\begin{itemize}
+  \item \emph{Crash} : le nœud ne répond plus.
+  \item \emph{Byzantin} : il falsifie le contenu d'une transaction lorsqu'il propose, et vote à
+        l'inverse de la validité objective du bloc.
+  \item \emph{Attaquant lent} : il vote à l'inverse une fois sur $k$ et se comporte honnêtement le
+        reste du temps (il ne falsifie jamais de bloc, faute qui le ferait isoler immédiatement).
+  \item \emph{Instable} : nœud honnête dont le lien perd 30\,\% des tours. Il sert à mesurer les faux
+        positifs du système de réputation.
+\end{itemize}
+
+\paragraph{Répétitions.}
+Chaque configuration est exécutée avec \textbf{5 graines}. La graine fixe la topologie des latences,
+les instants d'arrivée, le mélange de transactions et le choix des nœuds fautifs. Les tableaux donnent
+la moyenne $\pm$ l'écart-type, et les figures portent des barres d'erreur de $\pm 1$ écart-type.
 
 \paragraph{Métriques.}
 Les métriques exigées par l'énoncé sont :
@@ -563,107 +741,114 @@ Les métriques exigées par l'énoncé sont :
   \item le taux de blocs finalisés et les violations de sûreté ;
   \item le nombre de messages par transaction (coût de communication) ;
   \item l'équité de Jain~\cite{jain} sur les propositions des validateurs honnêtes ;
-  \item le temps de détection d'un comportement malveillant.
+  \item le temps de détection d'un comportement malveillant ;
+  \item le coût en gas des contrats et le coût de calcul de la preuve ZK.
 \end{itemize}
 
 \paragraph{Scénarios.}
 \begin{description}
-  \item[E1] Réseau sain avec charge progressive.
-  \item[E2] Nœuds byzantins et crash.
-  \item[E3] Comparaison du mode adaptatif avec deux modes fixes (tout \mode{Strict}, tout \mode{Standard}).
+  \item[E1] Réseau sain avec charge progressive (25 à 800 tx/s, 7 validateurs).
+  \item[E2] Nœuds byzantins et crash (10, 20, 33\,\%), avec et sans réputation (poids uniformes, sans
+    quarantaine).
+  \item[E3] Mode adaptatif contre deux modes fixes (tout \mode{Strict}, tout \mode{Standard}).
   \item[E4] Basculement entre modes (rafales d'urgences puis de données génétiques) et variation
     dynamique du nombre de validateurs : 2 ajoutés, puis 1 retiré en cours d'exécution.
+  \item[E5] Sensibilité des paramètres : seuil de risque \mode{Strict}, attente maximale d'un lot
+    \mode{Strict}, taille du comité \mode{Urgence}, seuil de quarantaine.
+  \item[E6] Attaque de réputation lente, pour $k \in \{1, 2, 5, 10, 20, 50\}$, avec 1 puis 3 attaquants.
+  \item[E7] Attaques du domaine santé : rejeu, double soumission, usurpation, falsification, rejeu
+    injecté par un proposeur, accès non autorisés répétés, break-glass abusif, attaques sur la ZKP.
+  \item[E8] Coût de la preuve ZK en fonction de la taille de l'ensemble d'anonymat (temps réel).
 \end{description}
-Les attaques spécifiques au domaine sont vérifiées par les tests automatisés :
-\begin{itemize}
-  \item accès non autorisé ;
-  \item révocation ;
-  \item falsification on-chain et off-chain ;
-  \item rejeu et usurpation d'identité ;
-  \item établissement malveillant ;
-  \item break-glass abusif.
-\end{itemize}
+
+\paragraph{Tests automatisés.}
+Le prototype compte 48 tests Python (pytest) et 18 tests Solidity (Hardhat), tous au vert. Les tests
+Python couvrent le cœur de la chaîne, le consensus et la réputation (y compris l'attaquant lent), les
+règles métier, la ZKP, les attaques, l'API REST et le pont EVM ; ce dernier test est ignoré si aucun
+nœud EVM local ne tourne.
 
 \paragraph{Reproductibilité.}
-\texttt{python experiments/run\_experiments.py} régénère les fichiers CSV, puis
+\texttt{python experiments/run\_experiments.py} régénère les CSV en environ 4 minutes, puis
 \texttt{python rapport/figures/make\_figures.py} régénère les figures et tableaux de ce rapport. Le
-temps de calcul étant mesuré réellement, les résultats varient d'environ $\pm$10\,\% d'une exécution
-à l'autre. La version finale moyennera 5 graines.
+temps de calcul de la validation étant mesuré réellement, les valeurs varient légèrement d'une machine
+à l'autre ; les conclusions n'en dépendent pas.
 
 % =================================================================== 10
-\section{Résultats préliminaires}
+\section{Résultats}
 \label{sec:results}
 
 \subsection{E1 -- Charge progressive (7 validateurs)}
-Le débit suit la charge jusqu'à 400 tx/s (379 TPS mesurés) puis sature : 544 TPS pour 800 tx/s
+Le débit suit la charge jusqu'à 400 tx/s (370 TPS mesurés) puis sature : 543 TPS pour 800 tx/s
 soumises (figure~\ref{fig:e1}). Au-delà de la saturation, la latence des transactions cliniques
-explose (1\,002\,ms), alors que la \textbf{latence des urgences reste stable} : de 101\,ms à 25 tx/s, elle
-ne monte qu'à 141\,ms à 800 tx/s. C'est l'effet recherché de l'ordonnanceur : une urgence ne fait jamais
-la queue. Les données génétiques restent autour de 200--215\,ms, ce qui correspond à l'attente de
-regroupement (150\,ms) plus un tour \mode{Strict}.
+explose (995\,ms), alors que la \textbf{latence des urgences reste stable} : de 103\,ms à 25 tx/s, elle
+ne monte qu'à 139\,ms à 800 tx/s. C'est l'effet recherché de l'ordonnanceur : une urgence ne fait jamais
+la queue. Les données génétiques restent autour de 210\,ms, ce qui correspond à l'attente de
+regroupement (150\,ms) plus un tour \mode{Strict}. L'indice d'équité de Jain sur les propositions
+reste compris entre 0,87 et 0,95.
 
 \begin{figure}[H]
 \centering
 \includegraphics[width=0.49\linewidth]{figures/fig_e1_debit.pdf}\hfill
 \includegraphics[width=0.49\linewidth]{figures/fig_e1_latence.pdf}
 \caption{E1 -- Débit mesuré (gauche) et latence de finalité par classe (droite, échelles
-logarithmiques) en fonction de la charge soumise.}
+logarithmiques) en fonction de la charge soumise. Moyenne sur 5 graines, $\pm 1$ écart-type.}
 \label{fig:e1}
 \end{figure}
 
 \subsection{E2 -- Nœuds byzantins et crash (10 validateurs)}
 Sans réputation, chaque bloc falsifié proposé par un byzantin est rejeté et ses transactions doivent
-être reproposées : le taux de blocs finalisés tombe à 88,7\,\%, 77,4\,\% et 63,5\,\% pour 10, 20 et
-33\,\% de byzantins. Avec réputation, \textbf{100\,\% des blocs sont finalisés dans tous les cas}. Les
-byzantins sont détectés et mis en quarantaine 0 à 1 tour après leur première faute (25 à 35\,ms en temps
-simulé), avant de pouvoir nuire durablement. \textbf{Aucun bloc invalide n'a été finalisé} dans aucune
-configuration. Les pannes (crash) jusqu'à 33\,\% n'affectent pas la finalité.
+être reproposées : le taux de blocs finalisés tombe à 92,3\,\%, 74,3\,\% et 70,2\,\% pour 10, 20 et
+33\,\% de byzantins. Avec réputation, \textbf{plus de 99\,\% des blocs sont finalisés dans tous les cas}
+(99,2 à 99,6\,\%) : seul le premier bloc falsifié d'un byzantin est perdu, car il est mis en
+quarantaine dès cette première faute prouvée. Le temps de détection moyen est de 32 à 34\,ms en temps
+simulé. \textbf{Aucun bloc invalide n'a été finalisé} dans aucune configuration ni aucune graine. Les
+pannes (crash) jusqu'à 33\,\% n'affectent pas la finalité.
 
 \begin{figure}[H]
 \centering
 \includegraphics[width=0.62\linewidth]{figures/fig_e2_finalite.pdf}
-\caption{E2 -- Taux de blocs finalisés selon la proportion de validateurs byzantins.}
+\caption{E2 -- Taux de blocs finalisés selon la proportion de validateurs byzantins (5 graines).}
 \label{fig:e2}
 \end{figure}
 
 \begin{table}[H]
 \centering
 \footnotesize
-\setlength{\tabcolsep}{4pt}
+\setlength{\tabcolsep}{3pt}
 \begin{tabular}{@{}lllrrrrrr@{}}
 \toprule
 Faute & Prop. & Rép. & Finalité (\%) & Rejetés & Violations & Lat. moy. (ms) & Quarant. & Détection (ms) \\
 \midrule
 \input{tables/tab_e2.tex}
 \end{tabular}
-\caption{E2 -- Résultats détaillés (charge 100 tx/s). « Quarant. » compte les mises en quarantaine,
-récidives comprises.}
+\caption{E2 -- Résultats détaillés (charge 100 tx/s, moyenne $\pm$ écart-type sur 5 graines).
+« Quarant. » compte les mises en quarantaine, récidives comprises.}
 \end{table}
 
 \subsection{E3 -- Consensus adaptatif contre modes fixes (10 validateurs)}
 À débit égal, le mode adaptatif réduit par rapport à « tout \mode{Strict} » :
 \begin{itemize}
-  \item la latence des urgences de 15\,\% à 100 tx/s et de 19\,\% à 400 tx/s ;
-  \item celle des données cliniques d'environ 20\,\% ;
-  \item le nombre de messages par transaction de 51\,\% et 36\,\%.
+  \item la latence des urgences de 22\,\% à 100 tx/s et de 19\,\% à 400 tx/s ;
+  \item celle des données cliniques de 23\,\% et 20\,\% ;
+  \item le nombre de messages par transaction de 52\,\% et 39\,\%.
 \end{itemize}
 « Tout \mode{Standard} » est plus rapide, mais valide les données génétiques à la simple majorité, en
 une phase, sans garantie $2f+1$, ce qui est inacceptable pour ces données. Le compromis du mode
-adaptatif porte sur les données génétiques : leur latence augmente de 34\,\% (100 tx/s) et de 19\,\%
+adaptatif porte sur les données génétiques : leur latence augmente de 38\,\% (100 tx/s) et de 22\,\%
 (400 tx/s), à cause de l'attente de regroupement. C'est le prix de l'amortissement du coût
-$O(n^2)$ du BFT ; il est réglable par le paramètre d'attente maximale.
+$O(n^2)$ du BFT ; l'expérience E5b montre comment le régler.
 
 \begin{figure}[H]
 \centering
 \includegraphics[width=0.85\linewidth]{figures/fig_e3_latences.pdf}
 \caption{E3 -- Latence moyenne par classe de transaction pour les trois configurations, à 100 et
-400 tx/s.}
+400 tx/s (5 graines, $\pm 1$ écart-type).}
 \label{fig:e3}
 \end{figure}
 
 \begin{table}[H]
 \centering
-\small
+\footnotesize
 \begin{tabular}{@{}rlrrrrr@{}}
 \toprule
 Charge & Configuration & TPS & Urgence (ms) & Clinique (ms) & Génétique (ms) & Msg/tx \\
@@ -682,16 +867,156 @@ est stable.
 
 \begin{table}[H]
 \centering
-\small
+\footnotesize
 \begin{tabular}{@{}lrrrrrr@{}}
 \toprule
 Phase & Validateurs & Finalité (\%) & Violations & Lat. moy. (ms) & Lat. p95 (ms) & Msg/tx \\
 \midrule
 \input{tables/tab_e4.tex}
 \end{tabular}
-\caption{E4 -- Stabilité lors des basculements de mode (100 tx/s).}
+\caption{E4 -- Stabilité lors des basculements de mode (100 tx/s, 5 graines).}
 \label{tab:e4}
 \end{table}
+
+\subsection{E5 -- Sensibilité des paramètres}
+\paragraph{Seuil de risque \mode{Strict} (E5a).}
+Le mélange comporte ici des transactions de risques variés : dossiers cliniques ($\rho = 0{,}45$),
+consentements ($\rho = 0{,}51$), données administratives ($\rho = 0{,}15$), génétiques et urgences. Un
+seuil de 0,40 envoie 84\,\% du trafic en \mode{Strict}, ce qui augmente la latence clinique de 57\,\%.
+À 0,50, les consentements passent en \mode{Strict} (29\,\%). À partir de 0,60, seules les données
+génétiques restent en \mode{Strict}, imposées par la règle R2 (figure~\ref{fig:e5}). Le seuil retenu
+(0,70) se situe donc dans un plateau stable : il ne réserve le BFT qu'aux opérations réellement
+sensibles et garde une marge pour des opérations futures à risque élevé, par exemple un consentement
+portant sur de nombreux dossiers.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\linewidth]{figures/fig_e5_seuil.pdf}
+\caption{E5a -- Part des transactions validées en \mode{Strict} (gauche) et latence par classe
+(droite) selon le seuil de risque.}
+\label{fig:e5}
+\end{figure}
+
+\paragraph{Attente maximale d'un lot \mode{Strict} (E5b).}
+Ce paramètre arbitre entre la latence des données génétiques et le coût de communication
+(figure~\ref{fig:e5b}). Passer de 150 à 50\,ms réduit la latence génétique de 220 à 166\,ms, mais
+augmente les messages de 9,4 à 14,0 par transaction. À 600\,ms, le coût tombe à 5,5 messages, mais la
+latence dépasse 430\,ms. La valeur de 150\,ms est un compromis ; un réseau peu chargé, où le coût
+importe peu, gagnerait à la réduire.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.55\linewidth]{figures/fig_e5_attente.pdf}
+\caption{E5b -- Compromis latence génétique / coût de communication selon l'attente maximale.}
+\label{fig:e5b}
+\end{figure}
+
+\paragraph{Taille du comité \mode{Urgence} (E5c) et seuil de quarantaine (E5d).}
+La latence des urgences dépend à peine de la taille du comité (105 à 109\,ms), car la latence d'un tour
+est celle du plus lent de quelques messages parallèles. En revanche, le coût croît linéairement (4 à 12
+messages par bloc). Un comité de 4 tolère un byzantin tout en restant économique. Pour le seuil de
+quarantaine (tableau~\ref{tab:e5d}), 0,25 ne suffit pas à isoler l'attaquant lent dans la durée de
+l'expérience, et 0,75 commence à produire des faux positifs : le nœud honnête mais instable est mis en
+quarantaine dans une graine sur cinq. La valeur retenue (0,35) isole les deux byzantins et l'attaquant
+lent sans aucun faux positif.
+
+\begin{table}[H]
+\centering
+\footnotesize
+\begin{tabular}{@{}rrrrrrr@{}}
+\toprule
+Seuil & Byzantins isolés & Lent isolé & Faux positifs & Détection (ms) & Finalité (\%) & Violations \\
+\midrule
+\input{tables/tab_e5d.tex}
+\end{tabular}
+\caption{E5d -- Effet du seuil de quarantaine (2 byzantins, 1 attaquant lent $k=10$, 1 nœud instable,
+sur 10 validateurs).}
+\label{tab:e5d}
+\end{table}
+
+\subsection{E6 -- Attaque de réputation lente}
+\label{sec:e6}
+Plus l'attaquant triche rarement, plus il met de temps à être isolé (tableau~\ref{tab:e6} et
+figure~\ref{fig:e6}) : quarantaine au tour 1 s'il triche à chaque vote, au tour 29 pour une triche sur
+10, au tour 119 pour une sur 20. Il récidive après chaque sortie de quarantaine et passe ainsi 19 à
+97\,\% du temps exclu des comités. À une triche sur 50, il n'est plus isolé, comme le prévoit
+l'analyse de la section~\ref{sec:rep}, mais son poids dans les quorums tombe à 82\,\% de celui d'un
+nœud honnête. Dans toutes les configurations, y compris avec 3 attaquants lents sur 10,
+\textbf{aucun bloc invalide n'est finalisé} : un vote isolé contraire à une majorité honnête ne
+change pas l'issue du tour.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\linewidth]{figures/fig_e6_lente.pdf}
+\caption{E6 -- Poids relatif de l'attaquant dans les quorums (gauche) et part du temps passé en
+quarantaine (droite) selon la fréquence de triche (300 tours, 5 graines).}
+\label{fig:e6}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}rrrrrrrr@{}}
+\toprule
+Attaq. & Triche & Votes faux & Détecté (\%) & 1\textsuperscript{re} quar. (tour) & En quar. (\%) & Poids rel. (\%) & Viol. \\
+\midrule
+\input{tables/tab_e6.tex}
+\end{tabular}
+\caption{E6 -- Attaque de réputation lente (300 tours, 10 validateurs).}
+\label{tab:e6}
+\end{table}
+
+\subsection{E7 -- Attaques du domaine santé}
+Le tableau~\ref{tab:e7} résume les attaques simulées. Les attaques transactionnelles (rejeu, double
+soumission, usurpation, falsification) sont toutes bloquées dès l'admission. Un rejeu inséré
+directement dans un bloc par un proposeur est rejeté par les validateurs honnêtes, et le proposeur est
+mis en quarantaine. Les accès non autorisés sont refusés et journalisés ; leur répétition fait chuter
+la réputation de l'établissement fautif jusqu'à la quarantaine. Après deux break-glass jugés abusifs,
+le praticien perd son droit d'urgence : les deux tentatives suivantes sont refusées. Les preuves ZK
+rejouées, forgées ou présentées après révocation sont toutes rejetées, alors que les preuves honnêtes
+sont toutes acceptées.
+
+\begin{table}[H]
+\centering
+\footnotesize
+\begin{tabularx}{\linewidth}{@{}p{5.2cm}rX@{}}
+\toprule
+Attaque & Bloquées & Mécanisme et effet \\
+\midrule
+\input{tables/tab_e7.tex}
+\end{tabularx}
+\caption{E7 -- Attaques du domaine santé (réseau de 7 validateurs ; le rejeu injecté utilise un réseau
+séparé de 10 validateurs).}
+\label{tab:e7}
+\end{table}
+
+\subsection{E8 -- Coût de la preuve à divulgation nulle}
+\label{sec:e8}
+Le coût de génération comme de vérification croît linéairement avec la taille de l'ensemble
+d'anonymat : environ 11\,ms par consentement, soit 107\,ms pour 10 consentements et 0,56\,s pour 50
+(figure~\ref{fig:e8}, tableau~\ref{tab:e8}). La preuve pèse 64 octets par membre de l'ensemble. Un
+anonymat parmi quelques dizaines de consentements reste donc compatible avec un usage interactif.
+
+\begin{figure}[H]
+\centering
+\begin{minipage}{0.52\linewidth}
+\includegraphics[width=\linewidth]{figures/fig_e8_zkp.pdf}
+\end{minipage}\hfill
+\begin{minipage}{0.44\linewidth}
+\footnotesize
+\begin{tabular}{@{}rrrr@{}}
+\toprule
+$n$ & Preuve (ms) & Vérif. (ms) & Octets \\
+\midrule
+\input{tables/tab_e8.tex}
+\end{tabular}
+\end{minipage}
+\caption{E8 -- Coût de la preuve de détention de consentement selon la taille de l'ensemble
+d'anonymat (temps réel, 5 répétitions).}
+\label{fig:e8}
+\label{tab:e8}
+\end{figure}
 
 % =================================================================== 11
 \section{Discussion et limites}
@@ -705,40 +1030,55 @@ chaque transaction :
   \item le reste du trafic n'en paie pas le coût.
 \end{itemize}
 La réputation fondée sur des preuves est déterminante face aux byzantins : sans elle, chaque
-proposition falsifiée fait perdre un tour.
+proposition falsifiée fait perdre un tour. Les paramètres retenus (seuil de risque 0,70, seuil de
+quarantaine 0,35, attente de 150\,ms, comité d'urgence de 4) se situent dans des zones stables de
+l'étude de sensibilité.
 
-\paragraph{Limites actuelles.}
+\paragraph{Sécurité.}
+Aucune violation de sûreté n'a été observée sur l'ensemble de la campagne, qui compte plusieurs
+milliers de tours. Les fautes de consensus sont prouvées par des signatures, ce qui interdit la
+dénonciation calomnieuse. La chaîne MedChain et les contrats prennent les mêmes décisions d'accès.
+
+\paragraph{Limites.}
 \begin{itemize}
-  \item Le réseau est simulé en mémoire. Les latences sont modélisées et ne reflètent pas les
-        partitions réelles ni la bande passante.
-  \item La chaîne Python et les contrats Solidity appliquent les mêmes règles mais ne sont pas encore
-        reliés.
-  \item Le comportement byzantin modélisé est simple (falsification, vote inversé). Un adversaire
-        \emph{lent}, qui ne triche qu'occasionnellement, reste à évaluer.
-  \item Les preuves à divulgation nulle de connaissance (ZKP) prévues par l'énoncé ne sont pas encore
-        implémentées.
-  \item Les résultats proviennent d'une seule graine par configuration.
+  \item Le réseau est simulé en mémoire. Les latences sont modélisées et ne reflètent ni les
+        partitions réelles ni les limites de bande passante.
+  \item Le temps est simulé ; seules la validation des blocs et la ZKP sont chronométrées en temps réel.
+  \item Un attaquant très lent (une triche sur 50 votes) n'est pas isolé ; il est seulement affaibli. Un
+        mécanisme complémentaire, par exemple un historique de fautes non décroissant, pourrait le
+        traiter.
+  \item La ZKP ne décrémente pas le compteur d'accès, et son coût est linéaire en la taille de
+        l'ensemble d'anonymat. Des preuves plus avancées (zk-SNARK, accréditations anonymes)
+        lèveraient ces limites.
+  \item Le pont rejoue les opérations sans les regrouper ; un ancrage périodique d'une racine de
+        Merkle réduirait fortement le coût sur l'EVM.
+  \item Les clients (praticiens, patients) sont simulés par le serveur de l'API ; en production, chacun
+        signerait ses transactions dans son propre portefeuille.
 \end{itemize}
 
 % =================================================================== 12
 \section{Conclusion et perspectives}
-Nous avons conçu et implémenté MedChain, une blockchain médicale modulaire dont le Consensus Médical
-Contextuel adapte la politique de validation à l'urgence et à la sensibilité de chaque transaction,
-appuyée sur une réputation des établissements fondée sur des fautes prouvées. Le patient garde le
-contrôle de ses données grâce au consentement dynamique, matérialisé par des jetons ERC-20 et des
-dossiers ERC-721, au chiffrement côté client et à un journal d'accès immuable. Le break-glass garantit
-l'accès d'urgence sous audit renforcé. Le prototype compte 28 tests Python et 18 tests Solidity, tous
-au vert, et les premières mesures valident les choix de conception.
+Nous avons conçu, implémenté et évalué MedChain, une blockchain médicale modulaire dont le Consensus
+Médical Contextuel adapte la politique de validation à l'urgence et à la sensibilité de chaque
+transaction, appuyée sur une réputation des établissements fondée sur des fautes prouvées. Le patient
+garde le contrôle de ses données grâce au consentement dynamique, matérialisé par des jetons ERC-20 et
+des dossiers ERC-721, au chiffrement côté client et à un journal d'accès immuable. Le break-glass
+garantit l'accès d'urgence sous audit renforcé. Une preuve à divulgation nulle permet de prouver un
+consentement sans révéler le patient. Le prototype est accessible par une API REST et un tableau de bord,
+et relié aux contrats Solidity par un pont dont la cohérence est vérifiée. Il compte 48 tests Python
+et 18 tests Solidity, tous au vert. La campagne sur 5 graines valide les choix de conception : latence
+des urgences bornée sous charge, plus de 99\,\% de finalité avec un tiers de byzantins, aucune violation
+de sûreté, coût de communication divisé par deux par rapport à un BFT systématique.
 
-\paragraph{Travaux restants (25 décembre -- 8 janvier).}
+\paragraph{Perspectives.}
 \begin{enumerate}
-  \item \textbf{ZKP simplifiée} : preuve de Schnorr de détention d'un consentement valide, sans révéler
-        le dossier concerné.
-  \item \textbf{API REST et tableau de bord web} : blocs, modes, réputations, journal du patient.
-  \item \textbf{Pont web3.py} entre la chaîne Python et les contrats.
-  \item \textbf{Campagne finale} : 5 graines par configuration, écarts-types, étude de sensibilité des
-        seuils (0,35 ; 0,70 ; 150\,ms), adversaire lent, rapport de coût en gas.
-  \item \textbf{Version finale du rapport} et soutenance.
+  \item Remplacer le réseau simulé par un transport réel (libp2p ou gRPC) et mesurer le prototype sur
+        plusieurs machines.
+  \item Ajouter un historique de fautes non décroissant pour isoler les attaquants très lents.
+  \item Adopter des accréditations anonymes à usage limité (nullifiants) pour la ZKP.
+  \item Ancrer périodiquement une racine de Merkle de la chaîne MedChain sur un réseau public de
+        seconde couche.
+  \item Mener une analyse de conformité RGPD et loi 09-08 avec un délégué à la protection des données.
 \end{enumerate}
 
 % ------------------------------------------------------------------ références
@@ -757,6 +1097,9 @@ au vert, et les premières mesures valident les choix de conception.
 \bibitem{sybil} J.~R.~Douceur. \emph{The Sybil Attack}. International Workshop on Peer-to-Peer Systems (IPTPS), 2002.
 \bibitem{breakglass} A.~Ferreira, R.~Cruz-Correia, L.~Antunes, P.~Farinha, E.~Oliveira-Palhares, D.~W.~Chadwick, A.~Costa-Pereira. \emph{How to Break Access Control in a Controlled Manner}. 19th IEEE Symposium on Computer-Based Medical Systems (CBMS), 2006.
 \bibitem{jain} R.~Jain, D.-M.~Chiu, W.~Hawe. \emph{A Quantitative Measure of Fairness and Discrimination for Resource Allocation in Shared Computer Systems}. DEC Research Report TR-301, 1984.
+\bibitem{cds} R.~Cramer, I.~Damgård, B.~Schoenmakers. \emph{Proofs of Partial Knowledge and Simplified Design of Witness Hiding Protocols}. CRYPTO, 1994.
+\bibitem{fiatshamir} A.~Fiat, A.~Shamir. \emph{How to Prove Yourself: Practical Solutions to Identification and Signature Problems}. CRYPTO, 1986.
+\bibitem{schnorr} C.-P.~Schnorr. \emph{Efficient Signature Generation by Smart Cards}. Journal of Cryptology, 4(3), 1991.
 \bibitem{ed25519} D.~J.~Bernstein, N.~Duif, T.~Lange, P.~Schwabe, B.-Y.~Yang. \emph{High-speed high-security signatures}. Journal of Cryptographic Engineering, 2(2), 2012.
 \end{thebibliography}
 
@@ -779,11 +1122,12 @@ Chiffrement côté patient, déchiffrement conditionnel & fait & \texttt{fhir.py
 Break-glass avec audit renforcé et notifications & fait & \texttt{execution.py}, \texttt{ConsentManager} \\
 Stockage hybride on-chain / off-chain & fait & \texttt{storage.py} \\
 Identités pseudonymes et corrélation contrôlée & fait & \texttt{identity.py} \\
-API HL7/FHIR simulée & partiel & passerelle Python ; API REST à venir \\
+API d'intégration hospitalière (HL7/FHIR simulé) & fait & \texttt{api.py}, \texttt{fhir.py}, tableau de bord \\
 ERC-721 dossiers, ERC-20 consentement / recherche & fait & \texttt{MedicalRecordNFT}, \texttt{ConsentToken} \\
 Contrats d'audit et de journalisation & fait & \texttt{AccessAuditLog} \\
-ZKP ou chiffrement homomorphe simplifié & à faire & S4 \\
-Tests avec nœuds byzantins et charge & fait & 28 + 18 tests, E1--E4 \\
+ZKP ou chiffrement homomorphe simplifié & fait & \texttt{zkp.py} (preuve de Schnorr en anneau) \\
+Tests avec nœuds byzantins et charge & fait & 48 + 18 tests, E1--E8 \\
+Évaluation : TPS, latence, byzantins, équité, détection, coût & fait & E1--E8, coût en gas \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -796,10 +1140,10 @@ Tests avec nœuds byzantins et charge & fait & 28 + 18 tests, E1--E4 \\
 \toprule
 Membre & Rôle & Périmètre \\
 \midrule
-Membre 1 & Responsable architecture & cœur blockchain, stockage, réseau, ordonnanceur, diagrammes \\
-Membre 2 & Consensus et réputation & détection de contexte, politiques, moteur CMC, réputation \\
-Membre 3 & Smart contracts & ERC-721, ERC-20, ConsentManager, journal d'audit, tests Hardhat \\
-Membre 4 & Responsable expérimentation & règles métier santé, FHIR, chiffrement, tests, campagne E1--E4 \\
+Membre 1 & Responsable architecture & cœur blockchain, stockage, réseau, ordonnanceur, contrôle d'admission, API REST, tableau de bord, diagrammes \\
+Membre 2 & Consensus et réputation & détection de contexte, politiques, moteur CMC, réputation, attaquant lent, étude de sensibilité \\
+Membre 3 & Smart contracts & ERC-721, ERC-20, ConsentManager, journal d'audit, tests Hardhat, rapport de gas, pont web3.py \\
+Membre 4 & Responsable expérimentation & règles métier santé, FHIR, chiffrement, ZKP, scénarios d'attaque, campagne E1--E8 \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -814,10 +1158,28 @@ Semaine & Dates & Objectif \\
 S1 & 4--10 déc. & Analyse, état de l'art, architecture, formalisation du consensus \\
 S2 & 11--17 déc. & Cœur blockchain, identités, cryptographie, contrats ERC-721/ERC-20 \\
 S3 & 18--24 déc. & Consensus contextuel, réputation, consentement, break-glass, tests, mesures \\
-S4 & 25--31 déc. & ZKP, API REST et tableau de bord, pont web3, campagne finale \\
+S4 & 25--31 déc. & ZKP, API REST et tableau de bord, pont web3, attaques, campagne finale \\
 S5 & 1--8 janv. & Rapport final, diagrammes, soutenance \\
 \bottomrule
 \end{tabular}
 \end{table}
+
+\section{Guide de reproduction}
+\begin{small}
+\begin{verbatim}
+cd node && pip install -r requirements.txt
+python -m pytest -q                        # 48 tests (pont EVM ignoré sans nœud)
+python demo.py                             # démonstration de bout en bout
+python api.py                              # tableau de bord : http://127.0.0.1:8000
+python experiments/run_experiments.py      # campagne E1-E8, 5 graines (~4 min)
+python ../rapport/figures/make_figures.py  # figures et tableaux du rapport
+
+cd contracts && npm install
+npx hardhat test                           # 18 tests Solidity
+REPORT_GAS=1 npx hardhat test              # rapport de gas -> gas-report.txt
+npx hardhat node                           # (terminal séparé) nœud EVM local
+cd node && python bridge_demo.py           # pont MedChain -> contrats
+\end{verbatim}
+\end{small}
 
 \end{document}

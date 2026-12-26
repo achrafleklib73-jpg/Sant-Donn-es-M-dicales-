@@ -1,0 +1,6 @@
+attente_max_ms,tx,tx_sd,finalized,finalized_sd,tps,tps_sd,lat_moy_ms,lat_moy_ms_sd,lat_p95_ms,lat_p95_ms_sd,lat_urgence_ms,lat_urgence_ms_sd,lat_clinique_ms,lat_clinique_ms_sd,lat_genetique_ms,lat_genetique_ms_sd,part_strict,part_strict_sd,taux_finalite_blocs,taux_finalite_blocs_sd,blocs_rejetes,blocs_rejetes_sd,violations_surete,violations_surete_sd,msgs_par_tx,msgs_par_tx_sd,msgs_bloc_urgence,equite_jain,equite_jain_sd,quarantaines,quarantaines_sd,detection_ms_moy,graines
+50,400,0.0,400,0.0,94.9,3.3,140.7,3.5,200.3,3.1,144.8,10.2,135.8,3.6,166.2,4.9,0.147,0.016,1.0,0.0,0,0.0,0,0.0,14.0,1.0,,0.826,0.051,0,0.0,,5
+100,400,0.0,400,0.0,94.5,4.6,132.7,1.1,220.3,5.1,122.3,5.3,122.7,1.9,191.2,5.7,0.147,0.016,1.0,0.0,0,0.0,0,0.0,10.6,0.8,,0.864,0.06,0,0.0,,5
+150,400,0.0,400,0.0,94.8,3.5,134.8,1.9,262.6,6.4,122.5,6.2,120.0,2.1,219.7,5.7,0.147,0.016,1.0,0.0,0,0.0,0,0.0,9.4,0.458,,0.869,0.034,0,0.0,,5
+300,400,0.0,400,0.0,93.8,3.8,140.4,3.7,364.2,24.6,114.3,3.3,113.5,1.7,296.5,7.8,0.147,0.016,1.0,0.0,0,0.0,0,0.0,7.08,0.449,,0.907,0.028,0,0.0,,5
+600,400,0.0,400,0.0,93.4,3.4,157.6,7.1,538.7,51.0,111.1,6.3,109.6,2.3,435.6,16.4,0.147,0.016,1.0,0.0,0,0.0,0,0.0,5.46,0.288,,0.863,0.058,0,0.0,,5

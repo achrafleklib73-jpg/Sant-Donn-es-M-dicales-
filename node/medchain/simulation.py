@@ -18,6 +18,10 @@ from .node import Behavior, ValidatorNode
 from .reputation import ReputationEngine
 from .storage import OffChainStore
 
+
+class AdmissionError(Exception):
+    """Transaction refusée à l'entrée du mempool (signature, rejeu, usurpation, doublon)."""
+
 ESTABLISHMENTS = [
     "CHU-Rabat", "CHU-Casablanca", "Labo-BioSante", "CHU-Fes", "CHU-Marrakech", "Clinique-Atlas",
     "Labo-GenoMed", "CHU-Oujda", "Clinique-Agdal", "CHR-Tanger", "CHR-Agadir", "Hopital-Cheikh-Zaid",
@@ -31,19 +35,27 @@ def establishment_names(n: int) -> list[str]:
 class MedChain:
     def __init__(self, n_validators: int = 7, byzantine: int = 0, crash: int = 0,
                  use_reputation: bool = True, adaptive: bool = True, fixed_mode: Mode | None = None,
-                 block_size: int = 50, seed: int = 42):
+                 block_size: int = 50, seed: int = 42, slow_byzantine: int = 0, cheat_every: int = 10,
+                 flaky: int = 0, flaky_drop: float = 0.3):
         self.adaptive = adaptive
         self.fixed_mode = fixed_mode
         self.block_size = block_size
         self.rng = random.Random(seed)
         names = establishment_names(n_validators)
         shuffled = self.rng.sample(names, len(names))
-        byz, crashed = set(shuffled[:byzantine]), set(shuffled[byzantine:byzantine + crash])
+        groups = [(Behavior.BYZANTINE, byzantine), (Behavior.CRASH, crash),
+                  (Behavior.SLOW_BYZANTINE, slow_byzantine), (Behavior.FLAKY, flaky)]
+        assigned: dict[str, Behavior] = {}
+        start = 0
+        for behavior, count in groups:
+            for name in shuffled[start:start + count]:
+                assigned[name] = behavior
+            start += count
 
         self.nodes: dict[str, ValidatorNode] = {}
         for name in names:
-            behavior = Behavior.BYZANTINE if name in byz else Behavior.CRASH if name in crashed else Behavior.HONEST
-            self.nodes[name] = ValidatorNode(name, behavior)
+            self.nodes[name] = ValidatorNode(name, assigned.get(name, Behavior.HONEST), cheat_every=cheat_every,
+                                             drop_rate=flaky_drop, seed=seed)
 
         self.state = WorldState()
         self.chain = Blockchain()
@@ -68,6 +80,8 @@ class MedChain:
         self.submitted_at: dict[str, float] = {}
         self.lane: dict[str, Mode] = {}
         self.finalized_at: dict[str, float] = {}
+        self.pending_keys: set[tuple[str, int]] = set()      # (émetteur, nonce) déjà dans le mempool
+        self.admission_rejects: list[dict] = []
 
     # ------------------------------------------------------------------ outils
     @property
@@ -81,7 +95,25 @@ class MedChain:
     def tx(self, actor: Actor, tx_type: TxType, payload: dict) -> Transaction:
         return Transaction.create(tx_type, actor.id, payload, actor.keys, self.now, actor.next_nonce())
 
+    def admit(self, tx: Transaction) -> tuple[bool, str]:
+        """Contrôle d'admission au mempool : mêmes contrôles objectifs que les validateurs.
+
+        Une transaction rejouée, mal signée ou usurpée n'entre jamais dans le
+        mempool : un proposeur honnête ne peut donc pas l'inclure par erreur
+        (il serait sinon sanctionné pour bloc invalide).
+        """
+        ok, reason = self.state.precheck(tx)
+        if ok and (tx.sender, tx.nonce) in self.pending_keys:
+            ok, reason = False, "rejeu (transaction déjà en attente)"
+        return ok, reason
+
     def submit(self, tx: Transaction) -> Context:
+        ok, reason = self.admit(tx)
+        if not ok:
+            self.admission_rejects.append({"tx": tx.tx_id, "sender": tx.sender, "reason": reason,
+                                           "ts": self.now})
+            raise AdmissionError(reason)
+        self.pending_keys.add((tx.sender, tx.nonce))
         ctx = detect(tx, self.state)
         mode = ctx.mode if self.adaptive else (self.fixed_mode or Mode.STRICT)
         self.mempool[mode].append(tx)
@@ -139,6 +171,7 @@ class MedChain:
         if res.finalized:
             for tx in txs:
                 self.finalized_at[tx.tx_id] = self.clock_ms
+                self.pending_keys.discard((tx.sender, tx.nonce))
         else:
             for tx in reversed(txs):   # les transactions originales retournent en tête de leur file
                 self.mempool[self.lane[tx.tx_id]].appendleft(tx)
@@ -176,6 +209,7 @@ class MedChain:
         n_tx = sum(r.n_txs for r in fin)
         lat = [self.finalized_at[t] - self.submitted_at[t] for t in self.finalized_at]
         honest = [n for n, node in self.nodes.items() if node.behavior == Behavior.HONEST]
+        modes = {m.value: sum(1 for r in fin if r.mode == m.value) for m in Mode}
         return {
             "rounds": len(self.results),
             "blocks": len(fin),
@@ -189,4 +223,6 @@ class MedChain:
             "messages": self.net.messages,
             "fairness_jain": round(jain_fairness([self.engine.proposals.get(n, 0) for n in honest]), 3),
             "jailed": [j["node"] for j in self.rep.jail_log],
+            "blocks_by_mode": modes,
+            "admission_rejects": len(self.admission_rejects),
         }

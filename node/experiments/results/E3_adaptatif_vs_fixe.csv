@@ -1,7 +1,7 @@
-charge_tx_s,configuration,tx,finalized,tps,lat_moy_ms,lat_p95_ms,lat_urgence_ms,lat_clinique_ms,lat_genetique_ms,taux_finalite_blocs,blocs_rejetes,violations_surete,msgs_par_tx,equite_jain,quarantaines,detection_ms_moy
-100,adaptatif (CMC),400,400,92.1,136.4,255.8,132.9,121.2,210.5,1.0,0,0,9.7,0.876,0,
-100,tout STRICT,400,400,91.0,156.2,203.3,157.2,155.9,157.5,1.0,0,0,19.8,0.82,0,
-100,tout STANDARD,400,400,92.8,104.8,136.9,103.7,104.0,108.7,1.0,0,0,2.8,0.92,0,
-400,adaptatif (CMC),1200,1200,372.9,150.0,246.0,142.5,138.4,210.6,1.0,0,0,2.8,0.84,0,
-400,tout STRICT,1200,1200,381.5,174.5,224.9,175.6,173.8,177.4,1.0,0,0,4.4,0.808,0,
-400,tout STANDARD,1200,1200,391.5,113.3,146.2,115.9,113.1,113.4,1.0,0,0,0.6,0.82,0,
+charge_tx_s,configuration,tx,tx_sd,finalized,finalized_sd,tps,tps_sd,lat_moy_ms,lat_moy_ms_sd,lat_p95_ms,lat_p95_ms_sd,lat_urgence_ms,lat_urgence_ms_sd,lat_clinique_ms,lat_clinique_ms_sd,lat_genetique_ms,lat_genetique_ms_sd,part_strict,part_strict_sd,taux_finalite_blocs,taux_finalite_blocs_sd,blocs_rejetes,blocs_rejetes_sd,violations_surete,violations_surete_sd,msgs_par_tx,msgs_par_tx_sd,msgs_bloc_urgence,equite_jain,equite_jain_sd,quarantaines,quarantaines_sd,detection_ms_moy,graines
+100,adaptatif (CMC),400,0.0,400,0.0,94.2,2.8,134.4,1.0,256.6,6.9,120.4,6.9,118.9,1.6,215.1,9.4,0.162,0.02,1.0,0.0,0,0.0,0,0.0,9.26,0.385,,0.902,0.039,0,0.0,,5
+100,tout STRICT,400,0.0,400,0.0,94.1,3.6,154.7,1.3,201.2,1.3,154.9,4.8,154.6,1.5,155.4,2.5,1.0,0.0,1.0,0.0,0,0.0,0,0.0,19.4,0.7,,0.845,0.038,0,0.0,,5
+100,tout STANDARD,400,0.0,400,0.0,95.9,3.5,104.0,1.6,134.4,1.2,103.1,1.7,104.1,1.6,104.1,4.3,0.0,0.0,1.0,0.0,0,0.0,0,0.0,2.72,0.084,,0.903,0.048,0,0.0,,5
+400,adaptatif (CMC),1200,0.0,1200,0.0,378.1,6.9,147.7,2.1,245.4,5.8,139.8,2.6,136.1,1.4,210.2,4.9,0.154,0.012,1.0,0.0,0,0.0,0,0.0,2.76,0.089,,0.86,0.038,0,0.0,,5
+400,tout STRICT,1200,0.0,1200,0.0,376.8,9.3,171.2,4.0,222.3,5.0,172.9,6.4,171.0,3.9,172.1,4.8,1.0,0.0,1.0,0.0,0,0.0,0,0.0,4.5,0.141,,0.792,0.043,0,0.0,,5
+400,tout STANDARD,1200,0.0,1200,0.0,384.1,7.7,112.5,1.7,145.6,1.4,111.6,3.5,112.3,1.7,113.5,1.4,0.0,0.0,1.0,0.0,0,0.0,0,0.0,0.6,0.0,,0.856,0.082,0,0.0,,5
